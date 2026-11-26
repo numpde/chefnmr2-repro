@@ -9,7 +9,7 @@ from runtime import ROOT, Runtime
 
 
 class RuntimeNormativeTests(unittest.TestCase):
-    def test_up_starts_without_an_existing_provider(self):
+    def test_up_starts_the_compose_graph_without_an_existing_provider(self):
         runtime = Runtime('unix:///tmp/fake-docker.sock', 'localhost')
 
         with patch.object(runtime, 'run', return_value=subprocess.CompletedProcess([], 0, stdout='')) as execute:
@@ -22,7 +22,7 @@ class RuntimeNormativeTests(unittest.TestCase):
         self.assertIn('--no-build', startup)
         self.assertEqual(startup[startup.index('--pull') + 1], 'never')
         self.assertIn('--wait', startup)
-        self.assertEqual(set(startup[-3:]), {'provider', 'worker', 'interpreter-proxy'})
+        self.assertEqual(startup[startup.index('up') + 1:], ['-d', '--no-build', '--pull', 'never', '--wait', '--wait-timeout', '150'])
 
     def test_up_confirms_provider_retirement_before_replacing_worker(self):
         for initially_running in (False, True):

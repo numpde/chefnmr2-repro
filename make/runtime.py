@@ -78,8 +78,8 @@ class Runtime:
             if state['Running'] or (state['ExitCode'] != 0):
                 raise RuntimeError(f"Cannot replace the worker: provider {provider} did not confirm SDK retirement; {state['ExitCode']=}")
 
-        log.info('Starting provider, worker and interpreter proxy')
-        self.run(command + ['up', '-d', '--no-build', '--pull', 'never', '--wait', '--wait-timeout', '150', 'worker', 'interpreter-proxy', 'provider'])
+        log.info('Starting services for %s', self.deployment)
+        self.run(command + ['up', '-d', '--no-build', '--pull', 'never', '--wait', '--wait-timeout', '150'])
         log.info('Services started for %s', self.deployment)
 
     def check(self, category='all'):
