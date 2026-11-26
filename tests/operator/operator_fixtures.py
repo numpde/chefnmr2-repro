@@ -1,5 +1,6 @@
-"""Common real-shell fixtures for the operator Make contract tests."""
+"""Common fixtures for the host operator contract tests."""
 
+import json
 import os
 from pathlib import Path
 import shlex
@@ -7,6 +8,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -131,3 +133,23 @@ printf '%s\\0' "$@" > "$PYTHON_LOG"
 
     def python_arguments(self):
         return self.python_log.read_bytes().decode().rstrip('\0').split('\0')
+
+
+class RuntimeFixture(unittest.TestCase):
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory(prefix='provider-runtime-')
+
+        self.addCleanup(self.temporary.cleanup)
+        self.root = Path(self.temporary.name)
+
+        (self.root / 'deployments/localhost').mkdir(parents=True)
+
+        cases = self.root / 'tests/model/cases'
+
+        cases.mkdir(parents=True)
+
+        self.batches = [{'requests': ['first', 'second']}, {'requests': ['third']}]
+
+        (cases / 'batch.json').write_text(json.dumps({'batches': self.batches}))
+        self.enterContext(patch('runtime.ROOT', self.root))
+        self.enterContext(patch.dict(os.environ, IMAGE_NAMESPACE='runtime-fixture'))

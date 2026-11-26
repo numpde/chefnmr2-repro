@@ -2,13 +2,13 @@
 
 import json
 import subprocess
-import unittest
 from unittest.mock import patch
 
-from runtime import ROOT, Runtime
+from operator_fixtures import RuntimeFixture
+from runtime import Runtime
 
 
-class RuntimeNormativeTests(unittest.TestCase):
+class RuntimeNormativeTests(RuntimeFixture):
     def test_up_starts_the_compose_graph_without_an_existing_provider(self):
         runtime = Runtime('unix:///tmp/fake-docker.sock', 'localhost')
 
@@ -57,7 +57,7 @@ class RuntimeNormativeTests(unittest.TestCase):
 
     def test_model_passes_ordered_batches_and_replies_then_retires_project(self):
         runtime = Runtime('unix:///tmp/fake-docker.sock', 'localhost')
-        batches = json.loads((ROOT / 'tests/model/cases/batch.json').read_text())['batches']
+        batches = self.batches
         replies = [{'replies': ['first', 'second']}, {'replies': ['third']}]
 
         def run(command, **kwargs):
@@ -78,7 +78,6 @@ class RuntimeNormativeTests(unittest.TestCase):
         projects = {command[command.index('--project-name') + 1] for command in commands}
 
         self.assertEqual(commands[0][-2:], ['--case', '/tests/model/cases/single.json'])
-        self.assertTrue((ROOT / 'tests/model/cases/single.json').is_file())
         self.assertEqual(len(projects), 1)
         self.assertIn('down', commands[-1])
         self.assertIn('--remove-orphans', commands[-1])

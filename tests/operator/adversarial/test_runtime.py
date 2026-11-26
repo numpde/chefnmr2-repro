@@ -2,9 +2,9 @@
 
 import json
 import subprocess
-import unittest
 from unittest.mock import patch
 
+from operator_fixtures import RuntimeFixture
 from runtime import Runtime
 
 
@@ -20,7 +20,7 @@ def phase(command):
     return 'inference'
 
 
-class RuntimeAdversarialTests(unittest.TestCase):
+class RuntimeAdversarialTests(RuntimeFixture):
     def test_up_rejects_unconfirmed_provider_retirement(self):
         for state in ({'Running': True, 'ExitCode': 0}, {'Running': False, 'ExitCode': 137}):
             with self.subTest(state=state):
