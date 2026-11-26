@@ -149,7 +149,10 @@ def sanitize(
                 ) from error
 
             if receipt["precision"] != precision:
-                raise ValueError("To change precision, restore the source with make weights/download first")
+                raise ValueError(
+                    f"Cannot sanitize {path} with {precision=}: the prepared checkpoint records "
+                    f"{receipt['precision']=}; restore the pinned source with make weights/download first"
+                )
 
             state = None
         else:
