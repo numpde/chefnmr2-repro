@@ -387,7 +387,7 @@ class Build:
             self.run(
                 self.docker + [
                     'buildx',  # Build using the selected local engine's builder.
-                    'bake',  # Preserve Chef's existing image composition owner.
+                    'bake',  # Preserve the repository's image composition owner.
                     '-f',  # Read the repository's declared image build graph.
                     'compose/images.yaml',  # Keep runtime source contexts unchanged.
                     profile,  # Build one complete installation role.
@@ -409,7 +409,7 @@ class Build:
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
 
-    parser.add_argument('action', choices=('wheelhouse/acquire', 'antlr/acquire', 'antlr/prepare', 'prepare', 'lock', 'acquire', 'build'))
+    parser.add_argument('action', choices=('wheelhouse/acquire', 'prepare', 'lock', 'acquire', 'build'))
     parser.add_argument('--profile', default='')
     parser.add_argument('--host', required=True, help='Resolved local Unix socket for the selected Docker context')
     parser.add_argument('--pool', required=True)
@@ -421,18 +421,6 @@ def main():
 
     if args.action == 'wheelhouse/acquire':
         build.wheelhouse_artifacts(acquire=True)
-    elif args.action == 'antlr/acquire':
-        from prepare_antlr import acquire
-
-        (tool, checksum) = build.wheelhouse_artifacts(acquire=True)
-
-        acquire(build, tool, checksum)
-    elif args.action == 'antlr/prepare':
-        from prepare_antlr import prepare
-
-        (tool, checksum) = build.wheelhouse_artifacts()
-
-        prepare(build, tool, checksum)
     elif args.action == 'prepare':
         build.prepare(args.profile)
     elif args.action == 'lock':

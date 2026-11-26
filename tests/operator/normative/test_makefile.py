@@ -222,3 +222,22 @@ class MakefileNormativeTests(OperatorFixture):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertNotIn('GPU', result.stdout + result.stderr)
         self.assertEqual(self.python_arguments()[2:5], ['build', '--profile', 'worker-cpu'])
+
+
+    def test_antlr_commands_use_the_model_helper_with_literal_inputs(self):
+        pool = '/cache with spaces/$(touch UNEXPECTED)'
+
+        for action in ('acquire', 'prepare'):
+            with self.subTest(action=action):
+                inputs = ['WHEELHOUSE=' + pool, 'DOCKER_CONTEXT=science']
+                expected = ['-B', str(ROOT / 'make/prepare_antlr.py'), action, '--host', 'unix:///tmp/fake-docker.sock', '--pool', pool]
+
+                if action == 'acquire':
+                    inputs.append('PROXY_URL=none')
+                    expected += ['--proxy', 'none']
+
+                result = self.run_make('antlr/' + action, *inputs, cwd='/tmp')
+
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(self.python_arguments(), expected)
+                self.assertFalse((self.directory / 'UNEXPECTED').exists())

@@ -6,7 +6,7 @@ from pathlib import Path
 import tempfile
 from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import prepare_antlr
 
@@ -146,3 +146,51 @@ class PreparationTests(unittest.TestCase):
 
                 self.assertEqual(list((self.root / 'tmp/prepared/antlr').iterdir()), [])
                 self.assertEqual(list((self.root / 'tmp/antlr').iterdir()), [])
+
+
+class PreparationCommandTests(unittest.TestCase):
+    def test_acquisition_can_fetch_the_tool_and_preparation_only_verifies_it(self):
+        for action in ('acquire', 'prepare'):
+            with self.subTest(action=action):
+                builder = Mock()
+                builder.wheelhouse_artifacts.return_value = ('verified-tool', 'checksum')
+                arguments = ['prepare_antlr.py', action, '--host', 'unix:///engine.sock', '--pool', '/pool']
+
+                if action == 'acquire':
+                    arguments += ['--proxy', 'none']
+
+                with (
+                    patch('sys.argv', arguments),
+                    patch.object(prepare_antlr, 'Build', return_value=builder) as build,
+                    patch.object(prepare_antlr, 'acquire') as acquire,
+                    patch.object(prepare_antlr, 'prepare') as prepare,
+                ):
+                    prepare_antlr.main()
+
+                build.assert_called_once_with('unix:///engine.sock', '/pool', 'none' if action == 'acquire' else None)
+
+                if action == 'acquire':
+                    builder.wheelhouse_artifacts.assert_called_once_with(acquire=True)
+                    acquire.assert_called_once_with(builder, 'verified-tool', 'checksum')
+                    prepare.assert_not_called()
+                else:
+                    builder.wheelhouse_artifacts.assert_called_once_with()
+                    prepare.assert_called_once_with(builder, 'verified-tool', 'checksum')
+                    acquire.assert_not_called()
+
+    def test_tool_verification_failure_prevents_antlr_operations(self):
+        for action in ('acquire', 'prepare'):
+            with (
+                self.subTest(action=action),
+                patch('sys.argv', ['prepare_antlr.py', action, '--host', 'unix:///engine.sock', '--pool', '/pool']),
+                patch.object(prepare_antlr, 'Build') as build,
+                patch.object(prepare_antlr, 'acquire') as acquire,
+                patch.object(prepare_antlr, 'prepare') as prepare,
+            ):
+                build.return_value.wheelhouse_artifacts.side_effect = ValueError('tool checksum mismatch')
+
+                with self.assertRaisesRegex(ValueError, 'tool checksum mismatch'):
+                    prepare_antlr.main()
+
+                acquire.assert_not_called()
+                prepare.assert_not_called()

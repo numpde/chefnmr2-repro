@@ -53,11 +53,11 @@ wheelhouse/acquire: ## Verify or acquire independent Wheelhouse tooling; require
 .PHONY: antlr/acquire antlr/prepare
 antlr/acquire: ## Acquire pinned Wheelhouse, ANTLR source and locked build dependencies.
 	@$(operator_inputs); pool=$$(choose WHEELHOUSE); proxy=$$(choose PROXY_URL); select_docker; \
-	$(HOST_PYTHON) "$(REPOSITORY_ROOT)/make/build.py" antlr/acquire --host "$$docker_host" --pool "$$pool" --proxy "$$proxy"
+	$(HOST_PYTHON) "$(REPOSITORY_ROOT)/make/prepare_antlr.py" acquire --host "$$docker_host" --pool "$$pool" --proxy "$$proxy"
 
 antlr/prepare: ## Build ANTLR offline and retain a private wheel, metadata and receipt.
 	@$(operator_inputs); pool=$$(choose WHEELHOUSE); select_docker; \
-	$(HOST_PYTHON) "$(REPOSITORY_ROOT)/make/build.py" antlr/prepare --host "$$docker_host" --pool "$$pool"
+	$(HOST_PYTHON) "$(REPOSITORY_ROOT)/make/prepare_antlr.py" prepare --host "$$docker_host" --pool "$$pool"
 
 prepare: ## Prepare exact declared wheel inputs before metadata-only locking; requires PROFILE.
 lock: ## Resolve a complete wheel-only profile lock from declared sources; requires PROFILE, WHEELHOUSE and DOCKER_CONTEXT.

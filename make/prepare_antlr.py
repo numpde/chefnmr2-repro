@@ -1,5 +1,6 @@
 """Prepare ANTLR once offline and retain a private wheel, metadata and inputs."""
 
+import argparse
 import errno
 import hashlib
 import json
@@ -8,7 +9,7 @@ from pathlib import Path
 import shutil
 import subprocess
 
-from build import ROOT, digest
+from build import Build, ROOT, digest
 from work import temporary_run_directory
 
 log = logging.getLogger(__name__)
@@ -256,3 +257,34 @@ def prepare(build, tool, tool_sha256):
         log.info('Prepared ANTLR wheel, metadata and receipt: %s', destination)
 
         return destination
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+
+    parser.add_argument('action', choices=('acquire', 'prepare'))
+    parser.add_argument('--host', required=True, help='Resolved local Unix socket for the selected Docker context')
+    parser.add_argument('--pool', required=True)
+    parser.add_argument('--proxy')
+    args = parser.parse_args()
+
+    log.info('Starting antlr/%s', args.action)
+    build = Build(args.host, args.pool, args.proxy)
+
+    if args.action == 'acquire':
+        (tool, checksum) = build.wheelhouse_artifacts(acquire=True)
+
+        acquire(build, tool, checksum)
+    else:
+        (tool, checksum) = build.wheelhouse_artifacts()
+
+        prepare(build, tool, checksum)
+
+
+if __name__ == '__main__':
+    logging.basicConfig(level=logging.INFO, format='%(message)s')
+
+    try:
+        main()
+    except subprocess.CalledProcessError as error:
+        raise SystemExit(error.returncode)
