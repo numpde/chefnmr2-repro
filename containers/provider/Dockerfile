@@ -18,10 +18,9 @@ RUN install -d -m 700 -o 65532 -g 65532 /run/provider-lifetime /run/credentials 
 # Both containers use these declarations to agree on scientific inputs, outputs,
 # and operation identity. The provider adapter connects API jobs to that contract.
 COPY --from=model binding.py wire.py ./
-COPY provider.py application.py job_input.py main.py manual.py ./
-# Keep interpreter instructions and public descriptions beside their loaders.
-COPY prompts/ ./prompts/
-COPY about/ ./about/
+# Each model's .dockerignore owns its application files and assets, keeping
+# this build recipe common while excluding build metadata from the runtime.
+COPY . ./
 
 # Match the worker's UID so the provider can connect to its private runner socket.
 USER 65532:65532

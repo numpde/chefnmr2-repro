@@ -1,6 +1,5 @@
+# This model's provider application inputs; everything else stays excluded.
 **
-!Dockerfile
-!.dockerignore
 !provider.py
 !manual.py
 !main.py
