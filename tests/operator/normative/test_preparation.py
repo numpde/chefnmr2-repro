@@ -8,6 +8,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 
+from operator_fixtures import OperatorFixture, ROOT
 import prepare_antlr
 
 
@@ -194,3 +195,33 @@ class PreparationCommandTests(unittest.TestCase):
 
                 acquire.assert_not_called()
                 prepare.assert_not_called()
+
+
+class PreparationMakefileTests(OperatorFixture):
+    def test_model_targets_remain_visible_in_default_help(self):
+        result = self.run_make(cwd='/tmp')
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('make antlr/acquire', result.stdout)
+        self.assertIn('make antlr/prepare', result.stdout)
+        self.assertIn('make weights/sanitize', result.stdout)
+        self.assertEqual(self.calls(), [])
+        self.assertFalse(self.python_log.exists())
+
+    def test_antlr_commands_use_the_model_helper_with_literal_inputs(self):
+        pool = '/cache with spaces/$(touch UNEXPECTED)'
+
+        for action in ('acquire', 'prepare'):
+            with self.subTest(action=action):
+                inputs = ['WHEELHOUSE=' + pool, 'DOCKER_CONTEXT=science']
+                expected = ['-B', str(ROOT / 'make/prepare_antlr.py'), action, '--host', 'unix:///tmp/fake-docker.sock', '--pool', pool]
+
+                if action == 'acquire':
+                    inputs.append('PROXY_URL=none')
+                    expected += ['--proxy', 'none']
+
+                result = self.run_make('antlr/' + action, *inputs, cwd='/tmp')
+
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(self.python_arguments(), expected)
+                self.assertFalse((self.directory / 'UNEXPECTED').exists())

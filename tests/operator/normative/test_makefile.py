@@ -76,7 +76,7 @@ class MakefileNormativeTests(OperatorFixture):
                     self.assertIn(option, command)
                 self.assertEqual(
                     command[command.index('binding') + 1:],
-                    ['-B', '-m', 'unittest', 'discover', '-s', '/tests/unit/' + category, '-p', 'test_binding.py', '-v'],
+                    ['-B', '-m', 'unittest', 'discover', '-s', '/tests/unit/' + category, '-p', 'test_*.py', '-v'],
                 )
 
     def test_context_menu_selects_a_discovered_context_by_number(self):
@@ -107,11 +107,15 @@ class MakefileNormativeTests(OperatorFixture):
         self.assertEqual(self.python_arguments()[2:5], ['check', '--host', 'unix:///tmp/fake-docker.sock'])
 
     def test_help_and_dry_run_need_no_selection_or_engine(self):
-        help_result = self.run_make('help')
+        help_result = self.run_make('help', cwd='/tmp')
 
         self.assertEqual(help_result.returncode, 0, help_result.stderr)
         self.assertIn('make weights/sanitize', help_result.stdout)
         self.assertIn('Sanitize known checkpoint files', help_result.stdout)
+        default_result = self.run_make(cwd='/tmp')
+
+        self.assertEqual(default_result.returncode, 0, default_result.stderr)
+        self.assertEqual(default_result.stdout, help_result.stdout)
         dry_run = self.run_make('-n', 'weights/verify', 'DOCKER_CONTEXT=local')
 
         self.assertEqual(dry_run.returncode, 0, dry_run.stderr)
@@ -222,22 +226,3 @@ class MakefileNormativeTests(OperatorFixture):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertNotIn('GPU', result.stdout + result.stderr)
         self.assertEqual(self.python_arguments()[2:5], ['build', '--profile', 'worker-cpu'])
-
-
-    def test_antlr_commands_use_the_model_helper_with_literal_inputs(self):
-        pool = '/cache with spaces/$(touch UNEXPECTED)'
-
-        for action in ('acquire', 'prepare'):
-            with self.subTest(action=action):
-                inputs = ['WHEELHOUSE=' + pool, 'DOCKER_CONTEXT=science']
-                expected = ['-B', str(ROOT / 'make/prepare_antlr.py'), action, '--host', 'unix:///tmp/fake-docker.sock', '--pool', pool]
-
-                if action == 'acquire':
-                    inputs.append('PROXY_URL=none')
-                    expected += ['--proxy', 'none']
-
-                result = self.run_make('antlr/' + action, *inputs, cwd='/tmp')
-
-                self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertEqual(self.python_arguments(), expected)
-                self.assertFalse((self.directory / 'UNEXPECTED').exists())

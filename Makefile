@@ -24,7 +24,7 @@ unexport DOCKER_CONTEXT PROXY_URL WHEELHOUSE PROFILE DEPLOYMENT ASSUME_GPU
 
 .PHONY: help
 help: ## List workflows; inputs may prompt on a terminal and environment values never select them.
-	@awk -F ':.*## ' '/^[a-z][a-z0-9_./-]*:.*## / { printf "  make %-28s %s\n", $$1, $$2 }' "$(REPOSITORY_ROOT)/Makefile"
+	@awk -F ':.*## ' '/^[a-z][a-z0-9_./-]*:.*## / { printf "  make %-28s %s\n", $$1, $$2 }' $(foreach path,$(MAKEFILE_LIST),"$(path)")
 
 .PHONY: upstream/init
 upstream/init: ## Initialize the pinned upstream submodule with a shallow checkout; may use the network.
@@ -49,15 +49,6 @@ gpu/check: ## Require a host NVIDIA GPU; ASSUME_GPU=1 explicitly skips the probe
 wheelhouse/acquire: ## Verify or acquire independent Wheelhouse tooling; requires DOCKER_CONTEXT.
 	@$(operator_inputs); pool=$$(choose WHEELHOUSE); proxy=$$(choose PROXY_URL); select_docker; \
 	$(HOST_PYTHON) "$(REPOSITORY_ROOT)/make/build.py" wheelhouse/acquire --host "$$docker_host" --pool "$$pool" --proxy "$$proxy"
-
-.PHONY: antlr/acquire antlr/prepare
-antlr/acquire: ## Acquire pinned Wheelhouse, ANTLR source and locked build dependencies.
-	@$(operator_inputs); pool=$$(choose WHEELHOUSE); proxy=$$(choose PROXY_URL); select_docker; \
-	$(HOST_PYTHON) "$(REPOSITORY_ROOT)/make/prepare_antlr.py" acquire --host "$$docker_host" --pool "$$pool" --proxy "$$proxy"
-
-antlr/prepare: ## Build ANTLR offline and retain a private wheel, metadata and receipt.
-	@$(operator_inputs); pool=$$(choose WHEELHOUSE); select_docker; \
-	$(HOST_PYTHON) "$(REPOSITORY_ROOT)/make/prepare_antlr.py" prepare --host "$$docker_host" --pool "$$pool"
 
 prepare: ## Prepare exact declared wheel inputs before metadata-only locking; requires PROFILE.
 lock: ## Resolve a complete wheel-only profile lock from declared sources; requires PROFILE, WHEELHOUSE and DOCKER_CONTEXT.
@@ -131,4 +122,4 @@ test/unit/normative test/unit/adversarial:
 	@$(operator_inputs); select_docker; \
 	compose=("$${docker[@]}" compose --project-directory "$(REPOSITORY_ROOT)" --env-file /dev/null -f "$(REPOSITORY_ROOT)/compose/test-unit.yaml"); \
 	"$${compose[@]}" run --rm --no-deps --pull never --interactive=false -T binding \
-		-B -m unittest discover -s "/tests/unit/$(@F)" -p 'test_binding.py' -v
+		-B -m unittest discover -s "/tests/unit/$(@F)" -p 'test_*.py' -v
