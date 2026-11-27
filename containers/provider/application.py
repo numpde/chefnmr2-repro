@@ -1,12 +1,14 @@
 """Translate a verified NMR API job into ChefNMR2 input and a public result."""
 
 from dataclasses import dataclass
+from enum import auto
 from hashlib import sha256
 import json
 import logging
 
 from provider_core.analysis import AnalysisFailure, AnalysisOutcomeUnresolved, AnalysisSuccess, PreparedAnalysis
 from provider_core.attempt_record import MAX_EVIDENCE_BYTES, ProtectedEvidence
+from provider_core.contribution_errors import ErrorCode
 from provider_core.diagnostics import failure_evidence_json
 from provider_core.failure_collection import FailureCollector
 from provider_core.interpreter import InterpretationFailed, InterpretationInputRejected
@@ -23,6 +25,14 @@ else:
 log = logging.getLogger(__name__)
 DISPLAY_NAME = "ChefNMR2"
 CONSUMER_ID = "chefnmr2"
+
+
+class FailureCode(ErrorCode):
+    """Public failure codes declared by the ChefNMR2 application."""
+
+    INVALID_INPUT = auto()
+    INTERPRETATION_FAILED = auto()
+    MODEL_FAILED = auto()
 
 
 @dataclass
@@ -47,7 +57,7 @@ class Session:
         self.diagnostic_secrets = tuple(diagnostic_secrets)
         self.acknowledged = None
 
-    def preparation_failure(self, code, message, error, *, evidence, instructions):
+    def preparation_failure(self, code: FailureCode, message, error, *, evidence, instructions):
         """Retain the causal graph alongside its input digest, without the input bytes."""
 
         # todo: Review partial input echoes in endpoint diagnostics; exact source
@@ -65,16 +75,16 @@ class Session:
 
         self.report_failure(code, protected)
 
-        return AnalysisFailure(code, message, protected)
+        return AnalysisFailure(code.value, message, protected)
 
-    def report_failure(self, code, evidence):
+    def report_failure(self, code: FailureCode, evidence):
         """Emit the protected record with the API identities that locate its Attempt."""
         admission = self.acknowledged.admission
 
         # todo: Logs rotate; provide an SDK-owned durable evidence sink before
         # treating this record as an archive independent of the live Attempt.
         log.error(
-            f"{admission.job_ref=}; {admission.execution_attempt_ref=}; {code=}; "
+            f"{admission.job_ref=}; {admission.execution_attempt_ref=}; code={code.value!r}; "
             f"evidence={evidence.content.decode('utf-8')}"
         )
 
@@ -109,7 +119,7 @@ class Session:
                 log.info("Job interpretation accepted")
         except (PayloadRejected, UnicodeDecodeError) as error:
             return self.preparation_failure(
-                "invalid_input",
+                FailureCode.INVALID_INPUT,
                 'Expected UTF-8 prose or JSON with "formula" and "peaks": carbon shifts in "c" and proton [ppm, integration, multiplicity] triples in "h". Sampling settings belong to the deployment.',
                 error,
                 evidence=evidence,
@@ -117,7 +127,7 @@ class Session:
             )
         except (InterpretationFailed, InterpretationInputRejected) as error:
             return self.preparation_failure(
-                "interpretation_failed",
+                FailureCode.INTERPRETATION_FAILED,
                 "The interpreter did not establish a complete formula and peak set. This does not establish that the scientific input is invalid; you can submit explicit formula/peaks JSON.",
                 error,
                 evidence=evidence,
@@ -158,10 +168,10 @@ class Session:
 
             evidence = ProtectedEvidence(failure_codec.format, failure_codec.encode(elucidation_result))
 
-            self.report_failure("model_failed", evidence)
+            self.report_failure(FailureCode.MODEL_FAILED, evidence)
 
             return AnalysisFailure(
-                "model_failed",
+                FailureCode.MODEL_FAILED.value,
                 f"ChefNMR2 raised {elucidation_result.exception_type} while processing this input.",
                 evidence,
             )
