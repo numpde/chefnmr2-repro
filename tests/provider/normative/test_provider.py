@@ -1,5 +1,6 @@
 """Normative provider behavior through the SDK adapter."""
 
+from hashlib import sha256
 from provider_core.analysis import AnalysisSuccess
 from provider_core.payload import JsonDataclassCodec
 from application import ElucidationReport
@@ -12,7 +13,9 @@ class ProviderNormativeTests(ProviderCase):
         outcome = await self.session.execute(prepared, report_condition=self.condition)
 
         self.assertIsInstance(outcome, AnalysisSuccess)
-        report = JsonDataclassCodec(format="chefnmr2.elucidation_report.v1", value_type=ElucidationReport).decode(outcome.content)
+        self.assertEqual(outcome.result.format, "chefnmr2.elucidation_report.v1")
+        self.assertEqual(outcome.evidence.content, sha256(outcome.result.content).hexdigest().encode())
+        report = JsonDataclassCodec(format="chefnmr2.elucidation_report.v1", value_type=ElucidationReport).decode(outcome.result.content)
 
         self.assertEqual(self.scientific_result, report.elucidation)
         self.assertEqual("CH4", report.input.formula)
@@ -42,7 +45,7 @@ class ProviderNormativeTests(ProviderCase):
         self.assertTrue(endpoint.retirement_confirmed)
 
         outcome = await self.session.execute(prepared, report_condition=self.condition)
-        report = JsonDataclassCodec(format="chefnmr2.elucidation_report.v1", value_type=ElucidationReport).decode(outcome.content)
+        report = JsonDataclassCodec(format="chefnmr2.elucidation_report.v1", value_type=ElucidationReport).decode(outcome.result.content)
 
         self.assertEqual([10, 10], report.input.peaks.c)
         self.assertEqual([(1, 3, "s"), (2, 3, "s")], report.input.peaks.h)

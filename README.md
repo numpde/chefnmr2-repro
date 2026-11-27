@@ -212,7 +212,7 @@ result is not published; sibling results remain independent. A malformed or lost
 whole reply retires the shared host without replay. Provider restart does not
 resume an existing API Attempt.
 
-With SDK 0.7.9, the localhost execution policy requests a stop after 60 seconds,
+The localhost execution policy requests a stop after 60 seconds,
 including initialization and the whole batch. The first stop request starts a
 10-second grace; unfinished work then triggers worker retirement with separate
 cleanup allowances. Unconfirmed retirement is reported, not treated as success.
@@ -253,6 +253,14 @@ installation locks do not constrain consumer resolution. Acquisition and builds
 reject a lock whose recorded declaration digest differs from the current `pyproject.toml`; regenerate it with `make lock`. Normal builds
 verify `builds/<profile>/pylock.toml` offline, ask Wheelhouse to render hashed wheel
 paths, and install that complete selection without dependency resolution.
+
+Provider composition uses the SDK's standard dataclass batch adapter, typed
+input-tool definition and service lifetime runner. The selected scientific
+operation owns the request and reply types; Chef retains input interpretation,
+sampling defaults, failure classification and public report formats. Service
+mode enters batching inside the model lifetime, while the manual client invokes
+the operation directly. Successful outcomes retain one codec-produced payload;
+the result digest and delivery both use its exact encoded bytes.
 
 Chef owns the shared prepared ANTLR wheel. `make antlr/acquire` obtains the pinned
 source and complete locked backend; `make antlr/prepare` builds offline and

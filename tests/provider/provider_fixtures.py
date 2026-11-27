@@ -7,17 +7,16 @@ from threading import Event
 import unittest
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
-from provider_core.batch_call import BatchPolicy
+from provider_core.batch_call import BatchCall, BatchPolicy
 from provider_core.embedded_host import InProcessExecutionHost
 from provider_core.hosting import CleanupObservation, OperationPolicy
 from provider_core.interpreter_settings import ManagedInterpreter
 from provider_core.payload import JsonDataclassCodec
 from provider_core.process_call import ProcessCall
-from provider_core.scientific import Analysis, Contribution, operation
+from provider_core.scientific import Analysis, Contribution, HostedContribution, operation
 from provider_core.scientific_call import ErrorPolicy, ScientificCall
 from application import Session
 from wire import ElucidationBatch, ElucidationBatchResult, ElucidationResult, ModelFailure
-from provider import batch_requests
 
 
 class ProviderCase(unittest.IsolatedAsyncioTestCase):
@@ -42,6 +41,11 @@ class ProviderCase(unittest.IsolatedAsyncioTestCase):
             inference=AsyncMock(spec=ProcessCall, return_value=ElucidationBatchResult(replies=[self.scientific_result])),
         )
 
+        declared = HostedContribution(
+            contribution=None, contribution_type=ControlledInference,
+            host="fixture", allocation_name="fixture", requirements=frozenset(),
+        )
+        self.provider.inference.binding = declared.call(method=ControlledInference.elucidate_batch)
         self.provider.inference.error_policy = ErrorPolicy()
         self.provider.inference._claim_batch = Mock()
         self.provider.inference._release_batch = Mock()
@@ -56,7 +60,7 @@ class ProviderCase(unittest.IsolatedAsyncioTestCase):
             maximum_entry_input_bytes=8192,
         )
 
-        self.provider.batches = batch_requests(self.provider.inference, policy=self.batch_policy)
+        self.provider.batches = BatchCall.from_dataclass(call=self.provider.inference, policy=self.batch_policy)
 
         self.new_interpreter = Mock(side_effect=AssertionError("Structured input should not call an interpreter"))
         self.session = Session(self.provider, new_interpreter=self.new_interpreter)
@@ -137,11 +141,12 @@ class ProviderCase(unittest.IsolatedAsyncioTestCase):
             return await scientific_call(scientific_input=scientific_input, require_execution=require_execution)
 
         self.provider.inference = AsyncMock(spec=ProcessCall, side_effect=invoke_fixture)
+        self.provider.inference.binding = scientific_call.binding
         self.provider.inference.error_policy = scientific_call.error_policy
         self.provider.inference.host = host
         self.provider.inference._claim_batch = Mock()
         self.provider.inference._release_batch = Mock()
-        self.provider.batches = batch_requests(self.provider.inference, policy=self.batch_policy)
+        self.provider.batches = BatchCall.from_dataclass(call=self.provider.inference, policy=self.batch_policy)
 
         await self.provider.batches.__aenter__()
 

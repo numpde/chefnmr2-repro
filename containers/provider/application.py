@@ -32,7 +32,7 @@ from provider_core.contribution_errors import ErrorCode
 from provider_core.diagnostics import failure_evidence_json
 from provider_core.failure_collection import FailureCollector
 from provider_core.interpreter import InterpretationFailed, InterpretationInputRejected
-from provider_core.payload import JsonDataclassCodec, PayloadRejected
+from provider_core.payload import EncodedPayload, JsonDataclassCodec, PayloadRejected
 
 if __package__:
     from model.wire import ElucidationRequest, ElucidationResult, ModelFailure, request_defaults
@@ -95,7 +95,7 @@ class Session:
 
         self.report_failure(code, protected)
 
-        return AnalysisFailure(code.value, message, protected)
+        return AnalysisFailure(code=code, message=message, evidence=protected)
 
     def report_failure(self, code: FailureCode, evidence):
         """Emit the protected record with the API identities that locate its Attempt."""
@@ -191,16 +191,16 @@ class Session:
             self.report_failure(FailureCode.MODEL_FAILED, evidence)
 
             return AnalysisFailure(
-                FailureCode.MODEL_FAILED.value,
-                f"ChefNMR2 raised {elucidation_result.exception_type} while processing this input.",
-                evidence,
+                code=FailureCode.MODEL_FAILED,
+                message=f"ChefNMR2 raised {elucidation_result.exception_type} while processing this input.",
+                evidence=evidence,
             )
 
         result_codec = JsonDataclassCodec(format="chefnmr2.elucidation_report.v1", value_type=ElucidationReport)
-        content = result_codec.encode(ElucidationReport(input=self.supplied, elucidation=elucidation_result))
-        evidence = ProtectedEvidence("chefnmr2.result_digest.v1", sha256(content).hexdigest().encode())
+        result = EncodedPayload(codec=result_codec, value=ElucidationReport(input=self.supplied, elucidation=elucidation_result))
+        evidence = ProtectedEvidence("chefnmr2.result_digest.v1", sha256(result.content).hexdigest().encode())
 
-        return AnalysisSuccess(result_codec.format, content, evidence)
+        return AnalysisSuccess(result=result, evidence=evidence)
 
     async def retire(self):
         """Join this job's participation; siblings retain their shared calculation."""

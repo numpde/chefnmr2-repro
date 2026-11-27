@@ -2,7 +2,6 @@
 
 import asyncio
 from dataclasses import dataclass
-import json
 import pathlib
 import tomllib
 
@@ -10,6 +9,7 @@ from provider_core.adapters.chat_completions.tools import function_tool
 from provider_core.conversation import ToolFinished, ToolRejected
 from provider_core.interpreter import ModelReportedInterpretationProblem, ModelWindowExpired
 from provider_core.payload import PayloadRejected
+from provider_core.input_tool import InputToolDefinition
 
 if __package__:
     from model.wire import Peaks
@@ -32,8 +32,9 @@ async def interpret(interpreter, source, *, codec, require_execution):
     prompt = (prompts / "interpreter.md").read_text(encoding="utf-8")
     tool_descriptions = tomllib.loads((prompts / "tools.toml").read_text(encoding="utf-8"))
 
+    input_tool = InputToolDefinition(name="submit_input", description=tool_descriptions["submit_input"], codec=codec)
     tools = [
-        function_tool(name="submit_input", description=tool_descriptions["submit_input"], parameters=codec.json_schema()),
+        input_tool.definition,
         function_tool(
             name="report_interpretation_problem",
             description=tool_descriptions["report_interpretation_problem"],
@@ -56,7 +57,7 @@ async def interpret(interpreter, source, *, codec, require_execution):
             raise ModelReportedInterpretationProblem(model_summary="The model could not establish one complete formula and peak set from the source.")
 
         try:
-            supplied = codec.decode(json.dumps(arguments, allow_nan=False).encode())
+            supplied = input_tool.decode(name=name, arguments=arguments)
         except PayloadRejected as error:
             raise ToolRejected(str(error)) from error
 

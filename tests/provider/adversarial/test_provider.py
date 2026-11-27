@@ -15,7 +15,11 @@ from provider_core.analysis import AnalysisFailure, AnalysisOutcomeUnresolved, A
 from provider_core.chat_errors import ChatFailed
 from provider_core.lifetime import ProviderLifetime
 from provider_core.payload import JsonDataclassCodec, PayloadRejected
-from application import Session, ElucidationReport
+from provider_core.process_call import ProcessCall
+from provider_core.scientific import HostedContribution
+from provider_core.scientific_call import ErrorPolicy
+import provider as provider_module
+from application import Session, ElucidationReport, FailureCode
 from binding import Inference
 from wire import ElucidationBatch, ElucidationBatchResult, ElucidationRequest, ModelFailure, Peaks
 import main as provider_main
@@ -105,7 +109,7 @@ settle_seconds = 2
                 try:
                     with patch.object(provider_main.ProviderClients, "from_config", return_value=Mock()), \
                             patch.object(provider_main.InterpreterSettings, "from_config", return_value=interpreter_settings), \
-                            patch.object(provider_main, "termination_signals", return_value=nullcontext()), \
+                            patch("provider_core.job_service.termination_signals", return_value=nullcontext()), \
                             patch.object(provider_main, "ProviderLifetime", return_value=lifetime), \
                             patch.object(provider_main, "open_provider", open_provider), \
                             patch.object(provider_main, "JobService", return_value=service) as job_service:
@@ -150,7 +154,7 @@ class ProviderAdversarialTests(ProviderCase):
         outcome = await self.prepare_input({"formula": "CH4", "peaks": {}, "n_samples": 1000000})
 
         self.assertIsInstance(outcome, AnalysisFailure)
-        self.assertEqual("invalid_input", outcome.code)
+        self.assertIs(FailureCode.INVALID_INPUT, outcome.code)
         self.provider.inference.assert_not_called()
 
     async def test_malformed_json_does_not_fall_back_to_prose(self):
@@ -166,7 +170,7 @@ class ProviderAdversarialTests(ProviderCase):
         outcome = await self.prepare_prose()
 
         self.assertIsInstance(outcome, AnalysisFailure)
-        self.assertEqual("interpretation_failed", outcome.code)
+        self.assertIs(FailureCode.INTERPRETATION_FAILED, outcome.code)
         self.assertTrue(endpoint.retirement_confirmed)
         self.provider.inference.assert_not_called()
 
@@ -176,7 +180,7 @@ class ProviderAdversarialTests(ProviderCase):
         outcome = await self.prepare_prose()
 
         self.assertIsInstance(outcome, AnalysisFailure)
-        self.assertEqual("interpretation_failed", outcome.code)
+        self.assertIs(FailureCode.INTERPRETATION_FAILED, outcome.code)
         self.assertTrue(endpoint.retirement_confirmed)
         self.provider.inference.assert_not_called()
 
@@ -240,7 +244,7 @@ class ProviderAdversarialTests(ProviderCase):
         with self.assertLogs("application", level="ERROR") as attempt_logs:
             outcome = await self.session.execute(prepared, report_condition=self.condition)
 
-        self.assertEqual("model_failed", outcome.code)
+        self.assertIs(FailureCode.MODEL_FAILED, outcome.code)
         self.assertEqual("chefnmr2.model_failure.v2", outcome.evidence.schema_id)
         self.assertEqual(decoded.diagnostic, json.loads(outcome.evidence.content)["diagnostic"])
         self.assertIn("job:fixture", attempt_logs.output[0])
@@ -300,7 +304,7 @@ class ProviderAdversarialTests(ProviderCase):
         outcome = await self.session.execute(prepared, report_condition=self.condition)
 
         self.assertIsInstance(outcome, AnalysisFailure)
-        self.assertEqual("model_failed", outcome.code)
+        self.assertIs(FailureCode.MODEL_FAILED, outcome.code)
         self.assertNotIn("private diagnostic", outcome.message)
         self.assertEqual("private diagnostic", json.loads(outcome.evidence.content)["diagnostic"]["message"])
 
@@ -450,10 +454,48 @@ class ProviderAdversarialTests(ProviderCase):
                 ),
             )
 
-            self.assertEqual([0, 1], [codec.decode(outcome.content).elucidation.params["batch_index"] for outcome in outcomes[:2]])
+            self.assertEqual([0, 1], [codec.decode(outcome.result.content).elucidation.params["batch_index"] for outcome in outcomes[:2]])
             self.assertIsInstance(outcomes[2], AnalysisFailure)
-            self.assertEqual("model_failed", outcomes[2].code)
+            self.assertIs(FailureCode.MODEL_FAILED, outcomes[2].code)
             self.assertEqual((1, 1), (science.calls, science.closed_analyses))
             self.assertEqual([["CH4", "CH4", "BAD"]], science.batch_inputs)
             await asyncio.gather(*(session.retire() for session in sessions))
             await self.provider.batches.close()
+
+
+class ProviderAssemblyTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.inference = AsyncMock(spec=ProcessCall)
+        self.inference.__aenter__.return_value = self.inference
+        self.inference.error_policy = ErrorPolicy()
+        self.inference._claim_batch = Mock()
+        self.inference._release_batch = Mock()
+        declared = HostedContribution(
+            contribution=None, contribution_type=Inference,
+            host="fixture", allocation_name="fixture", requirements=frozenset(),
+        )
+        self.inference.binding = declared.call(method=Inference.elucidate_batch)
+        self.deployment = {
+            "execution": {}, "runner": {}, "model": {}, "offering": {},
+            "batch": {"maximum_entries": 2, "collection_seconds": 0.01,
+                      "maximum_queued_input_bytes": 8192, "maximum_entry_input_bytes": 4096},
+        }
+        settings = self.enterContext(patch.object(provider_module, "ExecutionSettings"))
+        settings.return_value.open_process_call.return_value = self.inference
+
+    async def test_manual_scope_starts_process_without_claiming_batch_dispatch(self):
+        async with configured_provider(self.deployment) as provider:
+            self.assertIs(provider.inference, self.inference)
+            self.inference.__aenter__.assert_awaited_once()
+            self.inference._claim_batch.assert_not_called()
+        self.inference.__aexit__.assert_awaited_once()
+
+    async def test_adapter_failure_retires_the_already_started_process(self):
+        failure = ValueError("fixture unsupported batch shape")
+        with patch.object(provider_module.BatchCall, "from_dataclass", side_effect=failure):
+            with self.assertRaises(ValueError) as caught:
+                async with configured_provider(self.deployment):
+                    self.fail("Invalid batch adapter must not be yielded")
+        self.assertIs(caught.exception, failure)
+        self.inference.__aenter__.assert_awaited_once()
+        self.assertIs(self.inference.__aexit__.call_args.args[1], failure)

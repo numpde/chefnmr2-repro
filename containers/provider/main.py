@@ -2,6 +2,7 @@
 
 import argparse
 import asyncio
+from contextlib import asynccontextmanager
 from hashlib import sha256
 import logging
 import pathlib
@@ -9,8 +10,7 @@ import tomllib
 
 from provider_core.interpreter_settings import InterpreterSettings
 from provider_core.provider_clients import ProviderClients
-from provider_core.process_signals import termination_signals
-from provider_core.job_service import JobOffering, JobService, JobServicePolicy, HostFailurePolicy
+from provider_core.job_service import JobOffering, JobService, JobServicePolicy, HostFailurePolicy, serve_provider
 from provider_core.lifetime import ProviderLifetime
 from provider_core.ownership import LiveAttemptLimits
 from provider_core.shared_grants import SharedGrants
@@ -35,47 +35,48 @@ async def serve(*, config: pathlib.Path) -> None:
     clients = ProviderClients.from_config(deployment["api"], grants=SharedGrants(**deployment["shared"]))
     interpreter_settings = InterpreterSettings.from_config(deployment["interpreter"])
     new_interpreter = interpreter_settings.new_interpreter
-    stopping = asyncio.Event()
     policy = JobServicePolicy(**deployment["service"]["policy"])
     offering = AnalysisOffering(deployment["offering"]["analysis_kind"], offering_description)
     configured_provider = open_provider(deployment)
 
-    with termination_signals(stopping.set):
-        lifetime = ProviderLifetime(pathlib.Path(deployment["service"]["lifetime_directory"])).open()
-
+    @asynccontextmanager
+    async def resources():
         async with configured_provider as provider, provider.batches:
-            service = JobService(
-                provider_ref=clients.provider_ref,
-                offerings=(
-                    JobOffering(
-                        announcement=offering,
-                        host=provider.inference.host,
-                        consumer_id=CONSUMER_ID,
-                        generation=generation,
-                        new_session=lambda: Session(
-                            provider,
-                            new_interpreter=new_interpreter,
-                            diagnostic_secrets=interpreter_settings.diagnostic_secrets,
-                        ),
+            yield provider
+
+    def new_service(provider, *, stopping):
+        return JobService(
+            provider_ref=clients.provider_ref,
+            offerings=(
+                JobOffering(
+                    announcement=offering,
+                    host=provider.inference.host,
+                    consumer_id=CONSUMER_ID,
+                    generation=generation,
+                    new_session=lambda: Session(
+                        provider,
+                        new_interpreter=new_interpreter,
+                        diagnostic_secrets=interpreter_settings.diagnostic_secrets,
                     ),
                 ),
-                host_failure_policy=HostFailurePolicy.STOP,
-                limits=LiveAttemptLimits(**deployment["service"]["limits"]),
-                maximum_preparations=deployment["service"]["maximum_preparations"],
-                display_name=DISPLAY_NAME,
-                description=provider_description,
-                policy=policy,
-                new_api=clients.new_api,
-                new_delivery=clients.new_delivery,
-                stopping=stopping,
-                diagnostic_secrets=interpreter_settings.diagnostic_secrets,
-            )
+            ),
+            host_failure_policy=HostFailurePolicy.STOP,
+            limits=LiveAttemptLimits(**deployment["service"]["limits"]),
+            maximum_preparations=deployment["service"]["maximum_preparations"],
+            display_name=DISPLAY_NAME,
+            description=provider_description,
+            policy=policy,
+            new_api=clients.new_api,
+            new_delivery=clients.new_delivery,
+            stopping=stopping,
+            diagnostic_secrets=interpreter_settings.diagnostic_secrets,
+        )
 
-            await service.serve()
-
-        # Release only after both the service and model contexts complete.
-        # A failed cleanup retains exclusion until this process exits.
-        lifetime.close()
+    await serve_provider(
+        lifetime=ProviderLifetime(pathlib.Path(deployment["service"]["lifetime_directory"])),
+        resources=resources(),
+        new_service=new_service,
+    )
 
 
 if __name__ == "__main__":
