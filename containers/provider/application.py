@@ -1,4 +1,24 @@
-"""Translate a verified NMR API job into ChefNMR2 input and a public result."""
+"""Translate an API job into a ChefNMR2 request, then translate the answer back
+into an API result.
+
+Each Session handles one job attempt:
+
+1. Prepare the input. Accept formula/peaks JSON, or ask the interpreter to
+   extract them from prose. Add sampling settings from the deployment and
+   reserve a place in a batch.
+2. Run the calculation. Activate that reservation and await its result.
+   Success returns both the observations actually used and ChefNMR2's answer.
+3. Clean up. Retire this job's interpreter and batch participation while
+   other jobs continue using the shared model.
+
+Distinguish a reported model failure from a worker or transport problem where
+no trustworthy result arrived. The latter remains unresolved rather than
+being labelled a scientific failure.
+
+The Chef-specific rules here are the input meaning, interpretation, sampling
+defaults and public report format. The SDK supplies the machinery for batching,
+execution and result delivery.
+"""
 
 from dataclasses import dataclass
 from enum import auto
