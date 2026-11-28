@@ -56,7 +56,6 @@ async def serve(*, config: pathlib.Path) -> None:
                     new_session=lambda: Session(
                         provider,
                         new_interpreter=new_interpreter,
-                        diagnostic_secrets=interpreter_settings.diagnostic_secrets,
                     ),
                 ),
             ),

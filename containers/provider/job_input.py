@@ -59,7 +59,7 @@ async def interpret(interpreter, source, *, codec, require_execution):
         try:
             supplied = input_tool.decode(name=name, arguments=arguments)
         except PayloadRejected as error:
-            raise ToolRejected(str(error)) from error
+            raise ToolRejected(error) from error
 
         return ToolFinished(supplied)
 

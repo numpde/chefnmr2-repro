@@ -50,5 +50,8 @@ class ProviderNormativeTests(ProviderCase):
         self.assertEqual([10, 10], report.input.peaks.c)
         self.assertEqual([(1, 3, "s"), (2, 3, "s")], report.input.peaks.h)
         self.assertEqual(2, len(endpoint.requests))
+        (correction,) = [message["content"] for message in endpoint.requests[1] if message["role"] == "tool"]
+        self.assertIn("n_samples", correction)
+        self.assertNotIn("1000", correction)
         self.assertEqual(8, self.provider.inference.call_args.kwargs["scientific_input"].requests[0].n_samples)
         self.provider.inference.assert_awaited_once()

@@ -2191,3 +2191,100 @@ and release of scientific frame inputs through a weak reference. This producer
 proof is separate from the pending shared codec/reporting migration. Exact
 invocations, advisories, artifact and image identities, and results are retained
 together in tmp/qualification/20261128-cpu314/run.log. No service was deployed.
+
+Classified CPU diagnostics — private candidate qualified, 2026-11-28
+-----------------------------------------------------------------
+
+The diagnostics-cpu branch implements the Chef source/test migration against
+immutable, unpublished provider-core 0.8.0a4 and nmr-diagnostics 0.1.0a8. Their
+wheel SHA-256 values are, respectively:
+4201da799defaa5a573dac0b085beeb968cec287f17b075903360c2bfc9ee835
+f7e79e1ca2c45b727afb2da9305106752f3ccc3240c6cd3a2c6375d8b51ef0fa
+Both archives and every RECORD row were independently verified here. The SDK
+owner separately reproduced its builds and qualified the shared boundaries.
+
+ModelFailure now carries one shared immutable snapshot. Each sequential batch
+entry captures within its own independent INPUT context, even under a broader
+caller context or with equal scientific requests. This classifies facts; the
+SDK's admitted participant/Attempt route establishes their source authority.
+Successful siblings, ordering, deployment budgets/seeds, MODEL_FAILED and
+unresolved worker/transport behavior retain their existing meanings. No shared
+batch is replayed and no unreceived sibling result is invented.
+
+Session passes the original exception/snapshot to AnalysisFailure(error=...) or
+ToolRejected(error). Chef's parallel message/dictionary evidence and eager JSON
+error logs are gone. The SDK owns canonical transport, bounded API text and the
+correlated operator view. Configured interpreter secrets remain at JobService;
+the provider Session no longer copies that policy or the acknowledged Attempt.
+Frozen file/function/line provenance survives without retaining native frames.
+Unknown foreign text is explicitly omitted before worker wire encoding.
+
+Final offline images on science:
+- provider: sha256:0168c4a405b094677269236b7219c0e764d3d4e18085db35e1b05aa5e676e234
+- worker-cpu: sha256:d7038590c8a03e31a8ae32fdabaa3ee7d9cf07628d65ce21051d25853ace4248
+All 154 non-RECORD SDK files and seven diagnostics files installed in each image
+match the verified wheels. Every locked version (18 provider, 34 CPU packages)
+and each changed baked Chef module matches its captured input. Outside the SDK
+upgrade and new diagnostics dependency, package versions and artifact hashes
+are unchanged from the qualified Python 3.14 CPU prerequisite.
+
+All 22 provider and nine binding/unit tests passed. Three combined tests exercised
+actual Chef Inference/Session, the installed SDK's AttemptExecutor and its
+read-only HTTP fixtures: original occurrence and API/provider/Job/Attempt
+identity; MODEL_FAILED/INTERPRETATION_FAILED codes; useful 1000/750 facts within
+the API's 1024-character bound; own operator path/callsite retained only for the
+operator; configured opaque credentials absent from both outputs; other-origin
+INPUT and OPERATOR facts withheld; endpoint cause retention; retirement, exact
+local relay acceptance and claim release by its owner. Provider tests separately
+prove scientific frame release and per-entry isolation. Local
+relay acceptance is not server publication or structured diagnostic readback.
+Reviewed endpoint reason, HTTP status and request ID survive as operator facts;
+raw endpoint text/body stay omitted. Ordinary native model failures also retain
+operator file/function provenance. The earlier real epoch949 cold/warm
+qualification remains valid. A final short real-model check validated two
+ordered SDK calls with four entries: one actual malformed-formula ValueError
+between successful siblings, three valid successful results, five frozen failure
+callsites and no malformed-formula echo on the wire. The worker remained reusable
+for the later call; project chefnmr2-run-2c52dee09c12 and its runner volume retired.
+
+The latest shared repository checks inspected 33 authored Python files with
+consumer/checker hashes stable during execution. Of 27 checks, 26 passed; the
+remaining debug-field-style check reports 75 findings (34 production, 41 tests).
+Diagnostic flow passes. This migration does not rewrite unrelated string styles
+or add baseline suppressions. Narrow fixture annotations identify literal
+credential/input-echo canaries rather than changing the bytes under test.
+
+This is focused consumer qualification, not a full-SDK green claim. The SDK
+owner reports its broader sweep's 25 failures and 12 generator-cleanup errors
+reproduced against the earlier installed transport-only SDK 0.7.11a2, with no
+source overlay. Its existing note 120_diagnostic_call_sites.html records that
+baseline and the new boundary proofs. Structured diagnostic admission/storage
+and authorized server readback remain separate API-owner work.
+
+Publication/portable-pin closure remains explicit. Wheelhouse's README requires
+local-path candidate/offline locks to remain temporary. Therefore the four
+provider/CPU candidate declarations and locks are intentionally uncommitted;
+they use the private pool /tmp/chefnmr2-diagnostics-wheelhouse-jkrlho1k. Repeated
+publisher-proxy 502s required documented offline resolution through the existing
+Build owner, with temporary local Torch/ANTLR bindings to their unchanged bytes.
+The source/test commit is an unpublished transition: committed 0.7.10 pins alone
+cannot import the migrated code. Closure requires actual published immutable
+SDK/diagnostics origins, the two regenerated portable role locks and affected
+installed-artifact checks. No release URL was invented, no candidate wheel was
+put into the shared cache, and no publication or deployment was authorized.
+CUDA declarations, locks and images were excluded from this migration's work.
+
+Exact qualification evidence is grouped in
+tmp/qualification/20261128-diagnostics-migration/. Its test_terminal.py is a
+retained reproduction fixture, not a provider serializer or alternate SDK.
+
+Clean-house removed eight superseded private-pool wheel copies, three empty Make
+scratch parents and three superseded owned proof-image aliases after checking
+for container references and coordinating the handoff. The private pool retains
+only the 35 files needed by the final exact role closure and independent tool.
+Final images retain the diagnostics-qualified alias for local review until
+publication/portable-pin closure. All three named qualification projects have
+no remaining containers, networks or volumes; the unit project has no remaining
+containers. Retained qualification logs/fixture, shared caches, checkpoints,
+credentials, prepared ANTLR inputs and earlier recovery/API evidence retain
+their existing owners. No engine-wide prune or shared-resource cleanup ran.

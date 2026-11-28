@@ -23,13 +23,11 @@ execution and result delivery.
 from dataclasses import dataclass
 from enum import auto
 from hashlib import sha256
-import json
 import logging
 
 from provider_core.analysis import AnalysisFailure, AnalysisOutcomeUnresolved, AnalysisSuccess, PreparedAnalysis
-from provider_core.attempt_record import MAX_EVIDENCE_BYTES, ProtectedEvidence
+from provider_core.attempt_record import ProtectedEvidence
 from provider_core.contribution_errors import ErrorCode
-from provider_core.diagnostics import failure_evidence_json
 from provider_core.failure_collection import FailureCollector
 from provider_core.interpreter import InterpretationFailed, InterpretationInputRejected
 from provider_core.payload import EncodedPayload, JsonDataclassCodec, PayloadRejected
@@ -66,7 +64,7 @@ class ElucidationReport:
 class Session:
     """Own one Attempt's input and call while the provider retains the model."""
 
-    def __init__(self, provider, *, new_interpreter, diagnostic_secrets=()):
+    def __init__(self, provider, *, new_interpreter):
         self.provider = provider
         self.new_interpreter = new_interpreter
         self.interpreter = None
@@ -74,47 +72,12 @@ class Session:
         self.codec = JsonDataclassCodec(format="chefnmr2.job_input.v1", value_type=JobInput)
         self.prepared = None
         self.participation = None
-        self.diagnostic_secrets = tuple(diagnostic_secrets)
-        self.acknowledged = None
-
-    def preparation_failure(self, code: FailureCode, message, error, *, evidence, instructions):
-        """Retain the causal graph alongside its input digest, without the input bytes."""
-
-        # todo: Review partial input echoes in endpoint diagnostics; exact source
-        # text and configured credentials are removed before the SDK bounds text.
-        diagnostic = failure_evidence_json(
-            {
-                "input_digest": evidence.content.decode("ascii"),
-                "failure": error,
-            },
-            secrets=(*self.diagnostic_secrets, instructions.specification_bytes.decode("utf-8", errors="replace")),
-            maximum_bytes=MAX_EVIDENCE_BYTES,
-        )
-
-        protected = ProtectedEvidence("chefnmr2.preparation_failure.v1", diagnostic)
-
-        self.report_failure(code, protected)
-
-        return AnalysisFailure(code=code, message=message, evidence=protected)
-
-    def report_failure(self, code: FailureCode, evidence):
-        """Emit the protected record with the API identities that locate its Attempt."""
-        admission = self.acknowledged.admission
-
-        # todo: Logs rotate; provide an SDK-owned durable evidence sink before
-        # treating this record as an archive independent of the live Attempt.
-        log.error(
-            f"{admission.job_ref=}; {admission.execution_attempt_ref=}; code={code.value!r}; "
-            f"evidence={evidence.content.decode('utf-8')}"
-        )
 
     async def prepare(self, acknowledged, instructions, *, report_condition):
         """Route JSON directly; interpret prose before allocating scientific work."""
 
         if acknowledged.start.input != instructions.identity:
             raise ValueError(f"{acknowledged.start.input=} should match {instructions.identity=}")
-
-        self.acknowledged = acknowledged
 
         evidence = ProtectedEvidence("chefnmr2.input_digest.v1", sha256(instructions.specification_bytes).hexdigest().encode())
 
@@ -138,20 +101,16 @@ class Session:
 
                 log.info("Job interpretation accepted")
         except (PayloadRejected, UnicodeDecodeError) as error:
-            return self.preparation_failure(
-                FailureCode.INVALID_INPUT,
-                'Expected UTF-8 prose or JSON with "formula" and "peaks": carbon shifts in "c" and proton [ppm, integration, multiplicity] triples in "h". Sampling settings belong to the deployment.',
-                error,
-                evidence=evidence,
-                instructions=instructions,
+            return AnalysisFailure(
+                code=FailureCode.INVALID_INPUT,
+                message='Expected UTF-8 prose or JSON with "formula" and "peaks": carbon shifts in "c" and proton [ppm, integration, multiplicity] triples in "h". Sampling settings belong to the deployment.',
+                error=error,
             )
         except (InterpretationFailed, InterpretationInputRejected) as error:
-            return self.preparation_failure(
-                FailureCode.INTERPRETATION_FAILED,
-                "The interpreter did not establish a complete formula and peak set. This does not establish that the scientific input is invalid; you can submit explicit formula/peaks JSON.",
-                error,
-                evidence=evidence,
-                instructions=instructions,
+            return AnalysisFailure(
+                code=FailureCode.INTERPRETATION_FAILED,
+                message="The interpreter did not establish a complete formula and peak set. This does not establish that the scientific input is invalid; you can submit explicit formula/peaks JSON.",
+                error=error,
             )
 
         report_condition.require_execution()
@@ -184,16 +143,10 @@ class Session:
             raise AnalysisOutcomeUnresolved("ChefNMR2 did not return a verified result") from error
 
         if isinstance(elucidation_result, ModelFailure):
-            failure_codec = JsonDataclassCodec(format="chefnmr2.model_failure.v2", value_type=ModelFailure)
-
-            evidence = ProtectedEvidence(failure_codec.format, failure_codec.encode(elucidation_result))
-
-            self.report_failure(FailureCode.MODEL_FAILED, evidence)
-
             return AnalysisFailure(
                 code=FailureCode.MODEL_FAILED,
-                message=f"ChefNMR2 raised {elucidation_result.exception_type} while processing this input.",
-                evidence=evidence,
+                message="ChefNMR2 could not complete this input.",
+                error=elucidation_result.diagnostic,
             )
 
         result_codec = JsonDataclassCodec(format="chefnmr2.elucidation_report.v1", value_type=ElucidationReport)

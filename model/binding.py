@@ -9,9 +9,8 @@ from contextlib import contextmanager, ExitStack
 from glob import glob
 from typing import TYPE_CHECKING
 
+from nmr_diagnostics import Sensitivity, sensitivity, snapshot
 import provider_core.scientific as sdk
-from provider_core.attempt_record import MAX_EVIDENCE_BYTES
-from provider_core.diagnostics import describe_core_failure, failure_evidence_json
 
 if __package__:
     from .wire import ElucidationBatch, ElucidationBatchResult, ElucidationResult, ModelFailure
@@ -117,7 +116,7 @@ class Inference(sdk.Contribution):
 
     @sdk.operation()
     def elucidate_batch(self, *, batch: ElucidationBatch) -> ElucidationBatchResult:
-        """Run entries sequentially and retain each completed result or model exception."""
+        """Run entries sequentially and retain each result or frozen model failure."""
         from chefnmr2.infer import Peaks
 
         replies = []
@@ -125,48 +124,24 @@ class Inference(sdk.Contribution):
         for (index, elucidation) in enumerate(batch.requests):
             log.info(f"Starting batch entry {index=} with {elucidation.n_samples=} and {elucidation.seed=}")
 
-            try:
-                elucidation_result = self.model.elucidate(
-                    Peaks(c=elucidation.peaks.c, h=elucidation.peaks.h),
-                    formula=elucidation.formula,
-                    n_samples=elucidation.n_samples,
-                    seed=elucidation.seed,
-                )
+            # Each entry has its own diagnostic origin, including equal inputs.
+            # Source access still comes from the SDK's admitted participant.
+            with sensitivity(Sensitivity.INPUT, independent=True):
+                try:
+                    elucidation_result = self.model.elucidate(
+                        Peaks(c=elucidation.peaks.c, h=elucidation.peaks.h),
+                        formula=elucidation.formula,
+                        n_samples=elucidation.n_samples,
+                        seed=elucidation.seed,
+                    )
 
-                elucidation_reply = ElucidationResult(**elucidation_result)
-            except Exception as error:
-                # todo: Review exception text for partial scientific-input echoes;
-                # credentials and the formula are redacted, and locals are never captured.
-                diagnostic = json.loads(
-                    failure_evidence_json(
-                        {"failure": error},
-                        secrets=(
-                            elucidation.formula,
-                            str(elucidation.peaks),
-                            str(elucidation.peaks.c),
-                            str(elucidation.peaks.h),
-                            json.dumps(elucidation.peaks.c),
-                            json.dumps(elucidation.peaks.h),
-                        ),
-                        maximum_bytes=MAX_EVIDENCE_BYTES // 2,
-                        describe_owner=lambda failure,
-                        text,
-                        window: {
-                            **describe_core_failure(failure, text, window),
-                            "message": str(failure),
-                        },
-                    ),
-                )["failure"]
-
-                log.error(f"Batch entry failed; {index=}; diagnostic={json.dumps(diagnostic)}")
-
-                elucidation_reply = ModelFailure(
-                    exception_type=diagnostic["exception_type"],
-                    message=diagnostic["message"],
-                    diagnostic=diagnostic,
-                )
-            else:
-                log.info(f"Batch entry completed: {index=}, {elucidation_reply.n_valid=}, {elucidation_reply.n_samples=}")
+                    elucidation_reply = ElucidationResult(**elucidation_result)
+                except Exception as error:
+                    # Freeze before this exception's frames retire. The SDK admits
+                    # diagnostic bytes; the Attempt owner selects API/log views.
+                    elucidation_reply = ModelFailure(diagnostic=snapshot(error))
+                else:
+                    log.info(f"Batch entry completed: {index=}, {elucidation_reply.n_valid=}, {elucidation_reply.n_samples=}")
 
             replies.append(elucidation_reply)
 

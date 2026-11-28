@@ -7,6 +7,7 @@ from threading import Event
 import unittest
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
+from nmr_diagnostics import DiagnosticError, snapshot
 from provider_core.batch_call import BatchCall, BatchPolicy
 from provider_core.embedded_host import InProcessExecutionHost
 from provider_core.hosting import CleanupObservation, OperationPolicy
@@ -193,7 +194,7 @@ class ControlledInference(Contribution):
         return ElucidationBatchResult(
             replies=[
                 (
-                    ModelFailure("ValueError", "fixture bad formula", {})
+                    ModelFailure(snapshot(DiagnosticError("fixture bad formula")))
                     if request.formula == "BAD"
                     else replace(self.elucidation_result, params={"batch_index": index})
                 )

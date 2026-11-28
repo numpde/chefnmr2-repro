@@ -10,6 +10,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import AsyncMock, patch
 
+from nmr_diagnostics import DiagnosticError, snapshot
 from provider_core.payload import JsonDataclassCodec
 
 import manual
@@ -20,7 +21,7 @@ class ManualClientTests(unittest.IsolatedAsyncioTestCase):
     async def test_defaults_do_not_replace_explicit_request_settings(self):
         input_codec = JsonDataclassCodec(format="test.manual_batch.v1", value_type=ElucidationBatch)
         result_codec = JsonDataclassCodec(format="test.manual_reply.v1", value_type=ElucidationBatchResult)
-        result = ElucidationBatchResult(replies=[ModelFailure("ValueError", "fixture", {}) for _ in range(2)])
+        result = ElucidationBatchResult(replies=[ModelFailure(snapshot(DiagnosticError("fixture"))) for _ in range(2)])
         inference = AsyncMock(return_value=result)
         inference.binding = SimpleNamespace(input_codec=input_codec, result_codec=result_codec)
 

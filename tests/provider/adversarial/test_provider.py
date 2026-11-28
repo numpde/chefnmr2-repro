@@ -1,6 +1,7 @@
 """Adversarial provider behavior through the SDK adapter."""
 
 import asyncio
+import gc
 from copy import deepcopy
 from contextlib import asynccontextmanager, nullcontext
 from dataclasses import asdict
@@ -9,8 +10,10 @@ from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
 import unittest
+import weakref
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock, patch
+from nmr_diagnostics import DiagnosticCodec, DiagnosticError, Sensitive, Sensitivity, render, sensitivity, snapshot
 from provider_core.analysis import AnalysisFailure, AnalysisOutcomeUnresolved, AnalysisSuccess
 from provider_core.chat_errors import ChatFailed
 from provider_core.lifetime import ProviderLifetime
@@ -18,6 +21,7 @@ from provider_core.payload import JsonDataclassCodec, PayloadRejected
 from provider_core.process_call import ProcessCall
 from provider_core.scientific import HostedContribution
 from provider_core.scientific_call import ErrorPolicy
+from provider_core.transport import HttpResponse
 import provider as provider_module
 from application import Session, ElucidationReport, FailureCode
 from binding import Inference
@@ -126,7 +130,7 @@ settle_seconds = 2
                             self.assertEqual(offering.consumer_id, "chefnmr2")
                             session = offering.new_session()
 
-                            self.assertEqual(session.diagnostic_secrets, diagnostic_secrets)
+                            self.assertIs(session.new_interpreter, interpreter_settings.new_interpreter)
                         else:
                             with self.assertRaises(RuntimeError) as caught:
                                 await provider_main.serve(config=config)
@@ -184,34 +188,43 @@ class ProviderAdversarialTests(ProviderCase):
         self.assertTrue(endpoint.retirement_confirmed)
         self.provider.inference.assert_not_called()
 
-    async def test_interpreter_failure_preserves_redacted_cause_and_attempt_identity(self):
+    async def test_interpreter_failure_retains_its_shared_cause(self):
         secret = "fixture-unlabelled-credential"
-        self.session.diagnostic_secrets = (secret,)
         endpoint = self.use_interpreter([])
-        endpoint.complete = AsyncMock(side_effect=ChatFailed("http_status", "Endpoint refused " + secret))
-
-        with self.assertLogs("application", level="ERROR") as captured:
-            outcome = await self.prepare_prose()
-
+        response = HttpResponse(
+            status=503,
+            headers=((b"x-request-id", b"fixture-endpoint-request"),),
+            body=b"PRIVATE-ENDPOINT-BODY-" + secret.encode(),
+        )
+        endpoint.complete = AsyncMock(side_effect=ChatFailed("http_status", "Endpoint refused " + secret, response=response))
+        outcome = await self.prepare_prose()
         encoded = outcome.evidence.content.decode()
 
+        self.assertIs(FailureCode.INTERPRETATION_FAILED, outcome.code)
+        self.assertEqual(DiagnosticCodec.format, outcome.evidence.schema_id)
+        self.assertEqual(outcome.error, DiagnosticCodec().decode(outcome.evidence.content))
         self.assertIn("ChatFailed", encoded)
-        self.assertIn("Endpoint refused", encoded)
         self.assertNotIn(secret, encoded)
-        self.assertIn("[redacted]", encoded)
-        self.assertIn("input_digest", json.loads(encoded))
-        self.assertIn("job:fixture", captured.output[0])
-        self.assertIn("attempt:fixture", captured.output[0])
-        self.assertNotIn(secret, captured.output[0])
+        self.assertNotIn("Endpoint refused", encoded)
+        self.assertNotIn("PRIVATE-ENDPOINT-BODY", encoded)
+        operator_view = render(outcome.error, allowed=frozenset({Sensitivity.OPERATOR}))
+        self.assertIn("http_status", operator_view)
+        self.assertIn("503", operator_view)
+        self.assertIn("fixture-endpoint-request", operator_view)
+        self.assertTrue(endpoint.retirement_confirmed)
 
-    async def test_model_cause_reaches_attempt_through_batch_wire_without_private_input(self):
+    async def test_model_cause_reaches_outcome_through_batch_wire_without_private_input(self):
         def failed_model(*args, **kwargs):
             private_local = "PRIVATE-FRAME-LOCAL"
 
             try:
-                raise ValueError("token=hidden-token")
+                raise ValueError(
+                    "token=hidden-token"  # machine-string: Native error fixture contains credential grammar whose bytes must be omitted.
+                )
             except ValueError as error:
-                raise RuntimeError("could not reconstruct CH4 with [123.456, 234.567]") from error
+                expected_points, received_points = 1000, 750
+                with sensitivity(Sensitivity.INPUT):
+                    raise DiagnosticError(t"Cannot reconstruct this spectrum: {expected_points=} but {received_points=}.") from error
 
         worker = Inference(checkpoint_dirs=[], device="cpu", parameter_dtype="float32", recon_workers=1)
         worker.model = SimpleNamespace(elucidate=failed_model)
@@ -219,43 +232,36 @@ class ProviderAdversarialTests(ProviderCase):
         codec = JsonDataclassCodec(format="test.failure_batch.v1", value_type=ElucidationBatchResult)
 
         with patch.dict(sys.modules, {"chefnmr2.infer": SimpleNamespace(Peaks=Peaks)}):
-            with self.assertLogs("binding", level="ERROR") as worker_logs:
-                encoded = codec.encode(worker.elucidate_batch(batch=batch))
+            encoded = codec.encode(worker.elucidate_batch(batch=batch))
 
         decoded = codec.decode(encoded).replies[0]
 
-        self.assertEqual("RuntimeError", decoded.exception_type)
-        self.assertIn("could not reconstruct", decoded.message)
-
-        cause = next(
-            (
-                relationship["failure"]
-                for relationship in decoded.diagnostic["relationships"]
-                if relationship["relationship"] == "cause"
-            ),
-        )
-
-        self.assertEqual("ValueError", cause["exception_type"])
-        self.assertTrue(decoded.diagnostic["frames"])
+        self.assertEqual("DiagnosticError", decoded.diagnostic.error_type)
+        self.assertEqual("ValueError", decoded.diagnostic.cause.error_type)
+        self.assertTrue(decoded.diagnostic.locations)
 
         self.provider.inference.return_value = codec.decode(encoded)
         prepared = await self.prepare_input({"formula": "CH4", "peaks": {"c": [123.456, 234.567]}})
 
-        with self.assertLogs("application", level="ERROR") as attempt_logs:
-            outcome = await self.session.execute(prepared, report_condition=self.condition)
+        outcome = await self.session.execute(prepared, report_condition=self.condition)
 
         self.assertIs(FailureCode.MODEL_FAILED, outcome.code)
-        self.assertEqual("chefnmr2.model_failure.v2", outcome.evidence.schema_id)
-        self.assertEqual(decoded.diagnostic, json.loads(outcome.evidence.content)["diagnostic"])
-        self.assertIn("job:fixture", attempt_logs.output[0])
-        self.assertIn("attempt:fixture", attempt_logs.output[0])
+        self.assertEqual(DiagnosticCodec.format, outcome.evidence.schema_id)
+        self.assertEqual(decoded.diagnostic.occurrence, outcome.error.occurrence)
+        self.assertEqual(outcome.error, DiagnosticCodec().decode(outcome.evidence.content))
+        input_view = render(outcome.error, allowed=frozenset({Sensitivity.INPUT}))
+        operator_view = render(outcome.error, allowed=frozenset({Sensitivity.INPUT, Sensitivity.OPERATOR}))
+        self.assertIn("1000", input_view)
+        self.assertIn("750", input_view)
+        self.assertIn("failed_model", operator_view)
+        self.assertIn("test_provider.py", operator_view)
         self.provider.inference.assert_awaited_once()
 
         for secret in ("hidden-token", "CH4", "123.456", "234.567", "PRIVATE-FRAME-LOCAL"):
             self.assertNotIn(secret, encoded.decode())
-            self.assertNotIn(secret, worker_logs.output[0])
             self.assertNotIn(secret, outcome.evidence.content.decode())
-            self.assertNotIn(secret, attempt_logs.output[0])
+            self.assertNotIn(secret, input_view)
+            self.assertNotIn(secret, operator_view)
 
         await self.session.retire()
 
@@ -299,14 +305,17 @@ class ProviderAdversarialTests(ProviderCase):
         self.provider.inference.assert_not_called()
 
     async def test_model_diagnostic_is_a_failure_for_its_job(self):
-        self.provider.inference.return_value = ElucidationBatchResult(replies=[ModelFailure("ValueError", "private diagnostic", {"exception_type": "ValueError", "message": "private diagnostic"})])
+        operator_detail = Sensitive("private diagnostic", level=Sensitivity.OPERATOR)
+        failure = snapshot(DiagnosticError(t"The model failed: {operator_detail=}."))
+        self.provider.inference.return_value = ElucidationBatchResult(replies=[ModelFailure(failure)])
         prepared = await self.prepare_input({"formula": "CH4", "peaks": {}})
         outcome = await self.session.execute(prepared, report_condition=self.condition)
 
         self.assertIsInstance(outcome, AnalysisFailure)
         self.assertIs(FailureCode.MODEL_FAILED, outcome.code)
         self.assertNotIn("private diagnostic", outcome.message)
-        self.assertEqual("private diagnostic", json.loads(outcome.evidence.content)["diagnostic"]["message"])
+        self.assertEqual(failure.occurrence, outcome.error.occurrence)
+        self.assertIn("private diagnostic", render(outcome.error, allowed=frozenset({Sensitivity.OPERATOR})))
 
         await self.session.retire()
 
@@ -338,18 +347,20 @@ class ProviderAdversarialTests(ProviderCase):
         )
 
         with patch.dict(sys.modules, {"chefnmr2.infer": SimpleNamespace(Peaks=Peaks)}):
-            with self.assertLogs("binding", level="ERROR"):
-                replies = worker.elucidate_batch(batch=request_codec.decode(request_codec.encode(batch)))
+            replies = worker.elucidate_batch(batch=request_codec.decode(request_codec.encode(batch)))
 
-        decoded = reply_codec.decode(reply_codec.encode(replies))
+        encoded = reply_codec.encode(replies)
+        decoded = reply_codec.decode(encoded)
 
         self.assertEqual(first, decoded.replies[0])
         self.assertEqual(last, decoded.replies[2])
         failure = decoded.replies[1]
 
-        self.assertEqual("bad formula", failure.message)
-        self.assertEqual("ValueError", failure.diagnostic["exception_type"])
-        self.assertTrue(failure.diagnostic["frames"])
+        self.assertEqual("ValueError", failure.diagnostic.error_type)
+        self.assertEqual(replies.replies[1].diagnostic.occurrence, failure.diagnostic.occurrence)
+        self.assertTrue(failure.diagnostic.locations)
+        self.assertIn("elucidate_batch", render(failure.diagnostic, allowed=frozenset({Sensitivity.OPERATOR})))
+        self.assertNotIn("bad formula", encoded.decode())
 
         self.assertEqual(
             [("CH4", 8, 11), ("invalid", 8, 0), ("C2H6", 16, 22)],
@@ -361,6 +372,88 @@ class ProviderAdversarialTests(ProviderCase):
 
         with self.assertRaises(PayloadRejected):
             request_codec.decode(b'{"formula":"CH4","peaks":{}}')
+
+    async def test_batch_failure_transport_keeps_facts_and_releases_scientific_frames(self):
+        """Transport preserves classified evidence; these views do not grant Job access."""
+        class ScientificInput:
+            pass
+
+        references = []
+
+        def failed_model(*args, **kwargs):
+            held_input = ScientificInput()
+            references.append(weakref.ref(held_input))
+            private_local = "PRIVATE-FRAME-LOCAL"
+            expected_points, received_points = 1000, 750
+            worker_path = Sensitive("/private/worker-path", level=Sensitivity.OPERATOR)
+            secret = Sensitive("hidden-token", level=Sensitivity.SECRET)
+
+            try:
+                raise ValueError(
+                    "token=hidden-token; CH4; [123.456, 234.567]"  # machine-string: Foreign error fixture contains credentials and scientific input echoes to remove before wire encoding.
+                )
+            except ValueError as cause:
+                with sensitivity(Sensitivity.INPUT):
+                    raise DiagnosticError(
+                        t"Cannot reconstruct this spectrum: {expected_points=} but {received_points=}; {worker_path=}; {secret=}."
+                    ) from cause
+
+        worker = Inference(checkpoint_dirs=[], device="cpu", parameter_dtype="float32", recon_workers=1)
+        worker.model = SimpleNamespace(elucidate=failed_model)
+        batch = ElucidationBatch([ElucidationRequest(formula="CH4", peaks=Peaks(c=[123.456, 234.567]), n_samples=8, seed=0)])
+        codec = JsonDataclassCodec(format="test.failure_batch.v1", value_type=ElucidationBatchResult)
+
+        with patch.dict(sys.modules, {"chefnmr2.infer": SimpleNamespace(Peaks=Peaks)}):
+            reply = worker.elucidate_batch(batch=batch)
+
+        occurrence = reply.replies[0].diagnostic.occurrence
+        encoded = codec.encode(reply)
+        evidence = codec.decode(encoded).replies[0].diagnostic
+        gc.collect()
+
+        self.assertTrue(references)
+        self.assertTrue(all(reference() is None for reference in references))
+        self.assertEqual(occurrence, evidence.occurrence)
+        self.assertEqual("DiagnosticError", evidence.error_type)
+        self.assertEqual("ValueError", evidence.cause.error_type)
+        self.assertTrue(evidence.locations)
+        input_view = render(evidence, allowed=frozenset({Sensitivity.INPUT}))
+        operator_view = render(evidence, allowed=frozenset({Sensitivity.INPUT, Sensitivity.OPERATOR}))
+        self.assertIn("1000", input_view)
+        self.assertIn("750", input_view)
+        self.assertNotIn("/private/worker-path", input_view)
+        self.assertIn("/private/worker-path", operator_view)
+        self.assertIn("failed_model", operator_view)
+        self.assertIn("test_provider.py", operator_view)
+
+        for private in ("hidden-token", "CH4", "123.456", "234.567", "PRIVATE-FRAME-LOCAL"):
+            self.assertNotIn(private, encoded.decode())
+            self.assertNotIn(private, input_view)
+            self.assertNotIn(private, operator_view)
+
+    async def test_equal_inputs_have_separate_diagnostic_origins(self):
+        """Origin filtering precedes recipient access decisions in the SDK."""
+        def failed_model(*args, **kwargs):
+            expected_points, received_points = 1000, 750
+            raise DiagnosticError(t"Cannot reconstruct this spectrum: {expected_points=} but {received_points=}.")
+
+        worker = Inference(checkpoint_dirs=[], device="cpu", parameter_dtype="float32", recon_workers=1)
+        worker.model = SimpleNamespace(elucidate=failed_model)
+        request = ElucidationRequest(formula="CH4", peaks=Peaks(), n_samples=8, seed=0)
+        codec = JsonDataclassCodec(format="test.failure_batch.v1", value_type=ElucidationBatchResult)
+
+        with sensitivity(Sensitivity.INPUT):
+            with patch.dict(sys.modules, {"chefnmr2.infer": SimpleNamespace(Peaks=Peaks)}):
+                replies = codec.decode(codec.encode(worker.elucidate_batch(batch=ElucidationBatch([request, request]))))
+
+        first, second = (reply.diagnostic for reply in replies.replies)
+        self.assertIsNotNone(first.origin)
+        self.assertIsNotNone(second.origin)
+        self.assertNotEqual(first.origin, second.origin)
+        self.assertNotEqual(first.occurrence, second.occurrence)
+        input_categories = frozenset({Sensitivity.INPUT})
+        self.assertIn("1000", render(first, allowed=input_categories, origins=frozenset({first.origin})))
+        self.assertNotIn("1000", render(second, allowed=input_categories, origins=frozenset({first.origin})))
 
     async def test_cancellation_settles_original_science_and_keeps_model_reusable(self):
         (host, science) = await self.use_scientific_call()

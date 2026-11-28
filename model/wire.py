@@ -7,6 +7,7 @@ CandidateVotes and RankedCandidate describe the candidate dictionaries inside it
 
 from dataclasses import dataclass, field
 from typing import Literal
+from nmr_diagnostics import DiagnosticSnapshot
 from typing_extensions import TypedDict
 from pydantic import JsonValue
 
@@ -108,11 +109,9 @@ class ElucidationResult:
 
 @dataclass
 class ModelFailure:
-    """A completed model call raised; its diagnostic belongs to this batch entry."""
+    """One frozen failure occurrence belonging to this completed batch entry."""
 
-    exception_type: str
-    message: str
-    diagnostic: dict[str, JsonValue]
+    diagnostic: DiagnosticSnapshot
 
 
 @dataclass
