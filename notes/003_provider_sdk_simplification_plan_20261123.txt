@@ -2124,3 +2124,70 @@ four obsolete host bytecode files and their empty directories, plus empty
 operation scratch parents. Preserved shared caches, checkpoint/credential
 volumes, prepared ANTLR outputs, prior images and historical API/rollback evidence.
 No live service was replaced; this qualification does not claim API delivery.
+
+Classified diagnostics migration contract — 2026-11-28
+----------------------------------------------------
+
+The coordinated migration covers Chef's provider and CPU scientific runtime.
+Chef owns scientific facts, sampling policy and public outcome codes. The shared
+SDK owns diagnostic capture/codec, batch-participant source binding, interpreter
+feedback and API/log projections. Scientific requests remain ordinary inputs;
+Job identity comes from the SDK's admitted participant mapping, including when
+two jobs have equal scientific inputs. Sensitivity labels do not grant access.
+
+Each failed batch entry retains one immutable diagnostic occurrence and its
+causes; successful siblings, reply order, sampling budgets and seeds remain
+unchanged. Frozen bounded call-site metadata must be distinguished from live
+traceback frames: useful operator provenance is retained without retaining frame
+locals or scientific inputs. Unknown foreign exception text is not relabeled
+as scientific input merely to reveal it. Shared channel admission removes known
+credentials and unapproved input echoes before encoding worker replies; view
+withholding alone does not satisfy that existing transport contract. Transport
+uncertainty never authorizes batch replay or guessed partial results.
+
+Chef will consume the shared nested snapshot codec and reporter, deleting its
+displaced message/dictionary carrier and eager JSON logging. It will not add a
+local snapshot serializer, renderer, access policy or alternate SDK path.
+Qualification requires installed artifact round-trips, useful permitted facts,
+withheld operator/secret/foreign facts, frame release, distinct participant
+rights, mixed-success batches, and truthful bounded-result failure.
+
+The existing API can receive an authorized rendered failure_message through its
+current contract. Structured diagnostic storage and authorized readback require
+separate API-owned schema/storage work; text delivery does not complete that
+server capability. No endpoint or structured-persistence claim is invented here.
+Publication and deployment remain separate from local migration qualification.
+
+Python 3.14 CPU prerequisite qualified — 2026-11-28
+-------------------------------------------------
+
+Provider and CPU worker use the official Python 3.14.10 slim-bookworm amd64
+manifest 59f6892d5620527923071f2ae8c374f90a9208728b70ff6e72e80d75ae2dc8ff.
+Their regenerated locks retain all 17 provider package versions. The CPU lock's
+only five version changes are Torch 2.5.1+cpu -> 2.14.1+cpu, NumPy 2.2.2 -> 2.3.5,
+PyYAML 6.0.2 -> 6.0.3, SymPy 1.13.1 -> 1.14.0 and setuptools 78.1.0 -> 84.1.0.
+RDKit remains 2025.9.4. Binary packages select the matching cp314 glibc wheels.
+The setuptools change followed an exact-closure advisory check that stopped CPU
+acquisition before installation; final OSV scans list no advisories for the
+17 provider and 33 CPU packages. The observed Python/OpenSSL runtime is non-FIPS;
+the reviewed Python 3.14.10 FIPS-only advisory does not apply to that configuration.
+
+Offline builds and pip check passed. Actual images contain all exact locked
+package versions and the unchanged baked binding/wire hashes:
+- provider: sha256:6604204aa8ea51f3e2d034cf41bcfe0ba006c98442f0d104aa5f42cef5a37913
+- worker-cpu: sha256:7b94a950dc07664fd8c0c2f99b63e84e36329a8c2e419ec339b0a361599d5db6
+
+All 20 provider, 9 binding and 46 operator tests passed. Actual epoch949 CPU
+inference initialized in 3.713 s; cold/warm morphine calls took 72.607/71.049 s,
+each with 10 valid draws. Candidates and vote counts matched the earlier fixed
+case. This is compatibility evidence, not a general accuracy or speed claim.
+Two ordered SDK batches with three entries passed; the reconstruction pool,
+isolated Compose project and runner volume retired. Checkpoint bytes, scientific
+source, float32 settings, budgets and seeds are unchanged. SDK remains 0.7.10.
+
+An offline disposable install of immutable nmr-diagnostics 0.1.0a2 also proved
+useful INPUT facts, withheld OPERATOR/SECRET/foreign facts, retained cause type,
+and release of scientific frame inputs through a weak reference. This producer
+proof is separate from the pending shared codec/reporting migration. Exact
+invocations, advisories, artifact and image identities, and results are retained
+together in tmp/qualification/20261128-cpu314/run.log. No service was deployed.

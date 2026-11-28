@@ -1,7 +1,7 @@
 [project]
 name = "chefnmr2-provider"
 version = "1"
-requires-python = "==3.13.18"
+requires-python = "==3.14.10"
 dependencies = [
     # Preserve the prior SDK closure during this tool migration.
     "anyio==4.15.1",
