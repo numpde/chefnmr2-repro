@@ -2091,3 +2091,36 @@ All 42 operator tests pass, including real-Make GPU gate, explicit override,
 missing/failed/empty probes, literal values, CPU builds and dry-run coverage.
 Actual gpu/check and worker-cuda build commands rejected this CPU-only host
 before prompting for inputs or starting build work.
+
+SDK 0.7.10 released-wheel CPU qualification — 2026-11-28
+-------------------------------------------------------
+
+Qualified Chef source 9ffd83d with the released SDK pin and regenerated provider
+and CPU worker locks. The published wheel SHA-256 is
+2634695119c3d6082cb0c9eb9e8e183d3efcad63427f6374b83a2006f35ca6d4;
+the previous candidate used different bytes under the same version. Verified
+the public release asset digest, wheel metadata and all 153 RECORD entries.
+OSV returned no listed advisories for provider-core 0.7.10 on this date.
+
+Both roles were built offline through Make on Docker context science, using
+/home/ra/Downloads/wheelhouse. All non-SDK locked artifacts and metadata remain
+unchanged. Compared all 152 installed SDK files other than pip's rewritten
+RECORD against the released wheel in each actual image:
+- provider: sha256:ca32e1c9379ff1b7f46f910fc873da23fbb04d0f347ceb3856404384d0e91982
+- worker-cpu: sha256:b2bb130c8ea5857ccb12bb8fece1dad953d659023f889710bd0e977bb0115dc1
+
+Passed 20 provider, 9 CPU unit and 46 operator tests. Real-model qualification
+used Python 3.13.18, Torch 2.5.1+cpu, float32 and epoch949. Initialization took
+4.274 s; cold/warm morphine calls took 75.217/76.259 s, each with 10 valid draws
+and readable candidates matching the requested formula. Two SDK batches with
+three entries preserved order and passed scientific validation. The model's
+reconstruction pool and the isolated Compose project and runner volume retired.
+
+Evidence and non-secret invocations are consolidated in
+tmp/qualification/20261128-sdk-0710/run.log. Existing cleanup tests cover failed
+and interrupted scratch work, failed model stages and cleanup failure reporting.
+Actual operations left no run scratch or isolated project resources. Removed
+four obsolete host bytecode files and their empty directories, plus empty
+operation scratch parents. Preserved shared caches, checkpoint/credential
+volumes, prepared ANTLR outputs, prior images and historical API/rollback evidence.
+No live service was replaced; this qualification does not claim API delivery.
