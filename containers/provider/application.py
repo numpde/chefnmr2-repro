@@ -52,6 +52,11 @@ DISPLAY_NAME = "ChefNMR2"
 CONSUMER_ID = "chefnmr2"
 
 
+def source_capacity(_deployment) -> None:
+    """Chef consumes Job instructions without staging uploaded source files."""
+    return None
+
+
 def open_application(deployment, *, clients, interpreter_settings):
     """Configure before admission; own model and batch scopes during service."""
     configured_provider = open_provider(deployment)

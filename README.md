@@ -176,9 +176,15 @@ make up DEPLOYMENT=localhost DOCKER_CONTEXT="$CONTEXT" &&
 make status DEPLOYMENT=localhost DOCKER_CONTEXT="$CONTEXT"
 ```
 
-`make up` uses the current local image tags and deployment configuration. It
-stops an existing provider with its configured signal and grace period, requires
-exit code zero, then lets Compose start or replace services. Startup never
+`make up` uses the current local image tags and deployment configuration. Before
+stopping any service, it checks source-storage capacity in the selected images.
+Chef explicitly declares that it stages no uploaded source files, so only its
+provider image is probed. A failed preflight leaves the existing provider
+untouched. Rebuild the provider image when changing its application declaration.
+
+After preflight, startup stops an existing provider with its configured signal
+and grace period, requires exit code zero, then lets Compose start or replace
+services. Startup never
 builds or pulls and does not rerun tests. A startup failure returns an error;
 there is no automatic rollback. Inspect service state and logs before retrying:
 

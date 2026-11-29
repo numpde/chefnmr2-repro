@@ -2588,3 +2588,43 @@ work was not repeated. This Chef proof does not qualify cache-owner behavior
 or API database persistence. Unit resources and disposable probes retired;
 owned empty scratch parents were removed. Evidence, shared caches, checkpoints
 and held/final images remain. CUDA's user edit is untouched. No push/deployment.
+
+
+Shared pre-stop capacity preflight — 2026-11-30
+---------------------------------------------
+
+Runtime.up now renders the selected API Compose plan and finishes source-capacity
+preflight before even querying existing providers. The shared stdlib helper reads
+bounded selected TOML and sends it to the selected provider image. An explicit
+application declaration selects source service/policy or states None. Chef
+consumes Job instructions without staging Upload files, so it declares None and
+never probes a native reader or imports the new SDK capacity guard/nmr-input.
+Source-using consumers obtain staging from their installed native binding and
+use the shared SDK capacity checker; no capacity arithmetic is copied here.
+
+Actual review caught missing Docker stdin attachment: 33 bytes sent produced
+zero bytes without -i and 33 with it. The fixed probes attach stdin. Source
+runner flags and scratch are now resolved before the first effective argv --,
+including entrypoint arguments, and capacity failures use canonical SDK operator
+evidence. Missing hooks, malformed declarations, oversized config, ambiguous
+bindings/argv and failed guards cannot authorize a stop or startup.
+
+All 57 operator cases pass (31 normative/26 adversarial), as do 32 relevant SDK
+diagnostic checks and 26 normal provider checks. The initial seven diagnostic
+style findings and successful retry are retained. The provider-only source
+rebuild is a04969f0; its installed application hash matches the checkout.
+On that normal image, with no production overlay, valid TOML returned explicit
+None and reached an intercepted ps boundary; malformed TOML failed before ps,
+stop, up or any native probe. The installed SDK remains 0.11.0 and neither the
+new deployment_capacity module nor nmr-input is installed, proving no dependency
+bump is required. SDK/provider/CPU declarations and locks remain unchanged.
+CPU image f610b817 and scientific source/checkpoint evidence remain unchanged;
+no CPU image build or real-model qualification was repeated.
+
+The common source/protocol tests were mirrored exactly with MolDeTr; Chef's
+model-workflow assertions remain. Independent actual source audit found no
+blocker. Metadata probes all retired. Owned qualification projects contain zero
+containers/networks/volumes; zero Docker resources needed deletion. One empty
+owned build parent was removed; all selected/held images, caches, checkpoints,
+evidence and live/legacy deployment volumes remain. CUDA's existing user edit
+is untouched. No live provider start, API request, push or deployment occurred.
