@@ -1,3 +1,7 @@
+# Run the provider that accepts API Jobs and sends back their results.
+# API requests and result delivery travel through shared local sockets.
+# Interpreter requests use a separate proxy restricted to OpenAI over HTTPS.
+# Deployment files supply this provider's configuration, API trust and credentials.
 services:
   provider:
     extends:
