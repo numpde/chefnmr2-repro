@@ -25,6 +25,8 @@ from enum import auto
 from hashlib import sha256
 import logging
 
+from nmr_diagnostics import Sensitive, Sensitivity
+
 from provider_core.analysis import AnalysisFailure, AnalysisOutcomeUnresolved, AnalysisSuccess, PreparedAnalysis
 from provider_core.attempt_record import ProtectedEvidence
 from provider_core.contribution_errors import ErrorCode
@@ -80,7 +82,7 @@ class Session:
         evidence = ProtectedEvidence("chefnmr2.input_digest.v1", sha256(instructions.specification_bytes).hexdigest().encode())
 
         try:
-            source = instructions.specification_bytes.decode("utf-8")
+            source = instructions.specification_text
 
             # Structured-looking input stays on the JSON path, even if malformed
             if source.lstrip().startswith(("{", "[")):
@@ -98,10 +100,10 @@ class Session:
                 )
 
                 log.info("Job interpretation accepted")
-        except (PayloadRejected, UnicodeDecodeError) as error:
+        except PayloadRejected as error:
             return AnalysisFailure(
                 code=FailureCode.INVALID_INPUT,
-                message='Expected UTF-8 prose or JSON with "formula" and "peaks": carbon shifts in "c" and proton [ppm, integration, multiplicity] triples in "h". Sampling settings belong to the deployment.',
+                message="ChefNMR2 could not accept this input.",
                 error=error,
             )
         except (InterpretationFailed, InterpretationInputRejected) as error:
@@ -128,8 +130,13 @@ class Session:
     async def execute(self, prepared, *, report_condition):
         """Activate this job in the shared batch; map only its verified entry result."""
 
-        if (prepared is None) or (prepared is not self.prepared):
-            raise ValueRejected("Cannot execute ChefNMR2: use an input prepared by this session that has not already been used.")
+        prepared_input_missing = prepared is None
+        same_prepared_object = prepared is self.prepared
+
+        if prepared_input_missing or not same_prepared_object:
+            missing_input = Sensitive(prepared_input_missing, Sensitivity.OPERATOR)
+            same_object = Sensitive(same_prepared_object, Sensitivity.OPERATOR)
+            raise ValueRejected(t"Cannot execute ChefNMR2: {missing_input=}, {same_object=}; this session requires its unused prepared input.")
 
         self.prepared = None
 

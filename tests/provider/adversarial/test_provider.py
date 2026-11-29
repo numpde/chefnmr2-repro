@@ -182,7 +182,7 @@ class ProviderAdversarialTests(ProviderCase):
         self.provider.inference.assert_not_called()
 
     async def test_malformed_json_does_not_fall_back_to_prose(self):
-        instructions = SimpleNamespace(identity="verified-input", specification_bytes=b'{"formula":')
+        instructions = self.verified_input(b'{"formula":')
         outcome = await self.session.prepare(self.acknowledged, instructions, report_condition=self.condition)
 
         self.assertIsInstance(outcome, AnalysisFailure)
@@ -562,7 +562,7 @@ class ProviderAdversarialTests(ProviderCase):
         self.assertIs(failure, raised.exception.__cause__)
         self.assertTrue(science.closed)
 
-    async def test_three_jobs_share_a_call_and_keep_their_own_results(self):
+    async def test_three_participants_share_a_call_and_keep_their_own_results(self):
         (host, science) = await self.use_scientific_call()
         sessions = [Session(self.provider, new_interpreter=self.new_interpreter) for _ in range(3)]
         codec = JsonDataclassCodec(format="chefnmr2.elucidation_report.v1", value_type=ElucidationReport)
@@ -571,10 +571,7 @@ class ProviderAdversarialTests(ProviderCase):
             prepared = []
 
             for (session, formula) in zip(sessions, ("CH4", "CH4", "BAD"), strict=True):
-                instructions = SimpleNamespace(
-                    identity="verified-input",
-                    specification_bytes=json.dumps({"formula": formula, "peaks": {}}).encode(),
-                )
+                instructions = self.verified_input(json.dumps({"formula": formula, "peaks": {}}).encode())
 
                 prepared.append(await session.prepare(self.acknowledged, instructions, report_condition=self.condition))
 

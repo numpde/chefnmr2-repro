@@ -2,6 +2,7 @@
 
 from copy import deepcopy
 from dataclasses import replace
+from hashlib import sha256
 import json
 from threading import Event
 import unittest
@@ -16,6 +17,7 @@ from provider_core.payload import JsonDataclassCodec
 from provider_core.process_call import ProcessCall
 from provider_core.scientific import Analysis, Contribution, HostedContribution, operation
 from provider_core.scientific_call import ErrorPolicy, ScientificCall
+from provider_core.validation.upstream.nmr.v1.job_input import FeedInputFacts, INPUT_SCHEMA, VerifiedJobInput
 from application import Session
 from wire import ElucidationBatch, ElucidationBatchResult, ElucidationResult, ModelFailure
 
@@ -82,8 +84,18 @@ class ProviderCase(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(self.batch_failure):
                 await self.provider.batches.close()
 
+    def verified_input(self, payload):
+        identity = FeedInputFacts(
+            job_ref=self.acknowledged.admission.job_ref,
+            input_schema_id=INPUT_SCHEMA,
+            input_fingerprint="sha256:" + sha256(payload).hexdigest(),
+            input_byte_length=len(payload),
+        )
+        self.acknowledged.start.input = identity
+        return VerifiedJobInput(identity=identity, specification_bytes=payload)
+
     async def prepare_input(self, specification):
-        instructions = SimpleNamespace(identity="verified-input", specification_bytes=json.dumps(specification).encode())
+        instructions = self.verified_input(json.dumps(specification).encode())
 
         return await self.session.prepare(self.acknowledged, instructions, report_condition=self.condition)
 
@@ -106,10 +118,7 @@ class ProviderCase(unittest.IsolatedAsyncioTestCase):
         return endpoint
 
     async def prepare_prose(self):
-        instructions = SimpleNamespace(
-            identity="verified-input",
-            specification_bytes=b"Formula C2H6. Carbon shifts 10, 10 ppm. Proton peaks: 1 ppm, 3H, singlet; 2 ppm, 3H, singlet.",
-        )
+        instructions = self.verified_input(b"Formula C2H6. Carbon shifts 10, 10 ppm. Proton peaks: 1 ppm, 3H, singlet; 2 ppm, 3H, singlet.")
 
         return await self.session.prepare(self.acknowledged, instructions, report_condition=self.condition)
 
