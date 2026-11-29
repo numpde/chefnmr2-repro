@@ -2288,3 +2288,38 @@ no remaining containers, networks or volumes; the unit project has no remaining
 containers. Retained qualification logs/fixture, shared caches, checkpoints,
 credentials, prepared ANTLR inputs and earlier recovery/API evidence retain
 their existing owners. No engine-wide prune or shared-resource cleanup ran.
+
+Joint library adoption with MolDeTr — 2026-11-29
+----------------------------------------------
+
+The common provider composition now selects the operation exported by each
+model binding. Both Dockerfiles copy only the Python modules admitted by the
+model context's explicit allowlist. Makefile, make/runtime.py, provider.py and
+both Dockerfiles match MolDeTr exactly. Each project owns its scientific
+qualification recipe in make/model.mk and make/model_test.py; Chef retains the
+same cold/warm checks, ordered SDK batches and isolated-project retirement.
+
+Chef no longer repeats the SDK's verified Job input identity check or its
+interpreter dispatch deadline. Live Attempt permission checks remain before
+proposal acceptance and batch preparation. JSON/prose routing, formula/peak
+semantics, deployment sampling settings, result mapping and unresolved worker
+outcomes remain Chef's responsibilities. Its peak-list contract does not need
+nmr-input's raw-spectrum parsing dependency.
+
+All 22 provider checks passed with changed Chef files mounted read-only into
+the held qualified provider environment; no SDK source overlay was used. All
+46 operator checks and 12 selected shared diagnostic-flow checks passed. These
+are source-change checks, not qualification of newly published runtime images.
+No new images, package installations, scientific runs or CUDA work occurred.
+
+Published nmr-diagnostics 0.1.0 is prepared in the two role declarations;
+portable locks still await the SDK owner's actual public 0.8.0 handoff, held
+for strict Upload workspace expiry. The committed source remains an unpublished
+migration until that paired dependency closure is complete. Startup diagnostic
+producer conversion is separately deferred: SDK process-error transport must
+preserve classified fields before Chef changes its native exception families.
+The CPU Torch 2.14.1 pin also has upstream advisory GHSA-v32g-mr63-3j83; the
+official CPU index advertises patched 2.15.0 for CPython 3.14, but its wheel is
+not cached here. Only its index and hashed metadata were read; no new science
+installation or large download was attempted. Exact proof and artifact facts
+remain in the existing qualification run record.
