@@ -59,7 +59,7 @@ def open_application(deployment, *, clients, interpreter_settings):
     @asynccontextmanager
     async def resources():
         async with configured_provider as provider, provider.batches:
-            yield provider, partial(Session, provider, new_interpreter=interpreter_settings.new_interpreter)
+            yield (provider, partial(Session, provider, new_interpreter=interpreter_settings.new_interpreter))
 
     return resources()
 

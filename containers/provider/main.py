@@ -36,7 +36,7 @@ async def serve(*, config: pathlib.Path) -> None:
     application = open_application(deployment, clients=clients, interpreter_settings=interpreter_settings)
 
     def new_service(resources, *, stopping):
-        provider, new_session = resources
+        (provider, new_session) = resources
 
         return JobService(
             provider_ref=clients.provider_ref,
