@@ -160,5 +160,8 @@ class Inference(sdk.Contribution):
             log.info("Model closed")
 
 
+inference_method = Inference.elucidate_batch
+
+
 def construct(*, startup: dict) -> Inference:
     return Inference(**startup)
