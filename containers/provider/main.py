@@ -75,6 +75,7 @@ async def serve(*, config: pathlib.Path) -> None:
         lifetime=ProviderLifetime(pathlib.Path(deployment["service"]["lifetime_directory"])),
         resources=resources(),
         new_service=new_service,
+        diagnostic_secrets=interpreter_settings.diagnostic_secrets,
     )
 
 

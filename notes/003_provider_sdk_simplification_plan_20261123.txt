@@ -2361,3 +2361,43 @@ fixture test_startup.py separately reproduces three expected failures against
 the old private SDK: direct frame roundtrip plus actual constructor and missing-
 receipt ProcessCall startup lose the builtin families/classified evidence.
 These assertions remain pending the SDK-owned bridge, not suppressed or removed.
+
+The broader selected error-discipline checks now pass all 85 cases, including
+guard evidence, error transparency, error-code ownership and TypeError posture.
+The selection includes the SDK's actual ValueRejected definition so imported
+classified exceptions are checked without a consumer registry or suppression.
+
+Chef now reads the SDK-verified input's specification_text instead of decoding
+and validating UTF-8 again. Provider fixtures construct actual VerifiedJobInput
+objects. The invalid-input summary no longer copies schema fields into prose;
+useful codec-owned rejection details must survive through the SDK reporter.
+The new retained startup/terminal fixture checks that requirement along with
+configured-secret redaction before JobService exists. These new paths await
+the immutable SDK bridge candidate before their runtime acceptance is claimed.
+
+CPU qualification now uses patched Torch 2.15.0+cpu. The maintained worker-cpu
+prepare lane acquired and independently verified the published wheel, SHA-256
+f089c94912c955269a20e5fee6b6a371209b610849c9ece26e908a748d87a723.
+An offline disposable venv on the held CPU image installed that wheel, the
+hash-verified private SDK and public diagnostics. Twelve unit checks passed.
+Actual epoch949 cold/warm requests each returned 10/10 valid samples in 73.12
+and 73.84 seconds; reconstruction workers retired. Checkpoint/config digests
+match the retained manifest. The upstream scientific source was unchanged.
+This supersedes the earlier uncached-Torch blocker, but does not qualify final
+published provider/worker images. Exact logs remain in the qualification group.
+
+The immutable SDK startup/codec candidate is now accepted by Chef: SHA-256
+969a55e215bedd00d38b61b82d2e86394a122c653470a827bbbee01916517c37.
+Seven actual frame, ProcessCall and terminal checks pass, including the earlier
+three red startup cases and a useful codec-owned invalid-input explanation.
+All 25 provider tests pass, including startup operator reporting before a
+JobService exists. The main entry point forwards InterpreterSettings' existing
+diagnostic_secrets; it adds no local reporter or secret configuration authority.
+Original errors, exclusion, occurrence, builtin catch families and frozen
+callsites survive; operator facts remain useful while source data/configured
+credentials are withheld. Installation used original hashed wheels, verified
+all 158 SDK/10 common RECORD files and passed pip check in an offline disposable
+venv on the held provider image. No SDK production source was overlaid.
+This supersedes the pending private-boundary acceptance above. SDK release
+qualification/publication and final portable default images remain separate
+closure gates; no public SDK origin or publication success is inferred here.

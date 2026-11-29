@@ -33,12 +33,20 @@ from provider_fixtures import ProviderCase
 
 class ProviderLifetimeTests(unittest.IsolatedAsyncioTestCase):
     async def test_exclusion_remains_through_service_and_model_cleanup(self):
-        for failing_phase in (None, "policy", "execution", "service", "model_cleanup"):
+        for failing_phase in (None, "policy", "execution", "model_start", "service", "model_cleanup"):
             with self.subTest(failing_phase=failing_phase), TemporaryDirectory() as directory:
                 root = Path(directory)
                 lifetime = ProviderLifetime(root)
                 failure = RuntimeError("fixture unsettled cleanup")
                 phases = []
+                diagnostic_secrets = ("configured-interpreter-secret",)
+
+                if failing_phase == "model_start":
+                    operator_path = Sensitive("/private/startup-checkpoint", Sensitivity.OPERATOR)
+                    observed_detail = Sensitive(diagnostic_secrets[0], Sensitivity.OPERATOR)
+                    source = Sensitive("UNADMITTED-SOURCE-CANARY", Sensitivity.INPUT)
+                    failure.__cause__ = DiagnosticError(t"Cannot start the model: {operator_path=}; {observed_detail=}; {source=}.")
+                    occurrence = snapshot(failure.__cause__).occurrence
 
                 def observe_exclusion(phase):
                     phases.append(phase)
@@ -101,17 +109,17 @@ settle_seconds = 2
                     encoding="utf-8",
                 )
 
-                diagnostic_secrets = ("configured-interpreter-secret",)
-
                 interpreter_settings = SimpleNamespace(
                     new_interpreter=Mock(),
                     diagnostic_secrets=diagnostic_secrets,
                 )
 
                 service = SimpleNamespace(serve=serve)
+                reporting = self.assertLogs("provider_core.job_service", level="ERROR") if failing_phase == "model_start" else nullcontext()
 
                 try:
-                    with patch.object(provider_main.ProviderClients, "from_config", return_value=Mock()), \
+                    with reporting as startup_report, \
+                            patch.object(provider_main.ProviderClients, "from_config", return_value=Mock()), \
                             patch.object(provider_main.InterpreterSettings, "from_config", return_value=interpreter_settings), \
                             patch("provider_core.job_service.termination_signals", return_value=nullcontext()), \
                             patch.object(provider_main, "ProviderLifetime", return_value=lifetime), \
@@ -137,7 +145,20 @@ settle_seconds = 2
 
                             self.assertIs(caught.exception, failure)
 
-                    expected = [] if failing_phase in ("policy", "execution") else ["model_start", "service", "model_cleanup"]
+                    if failing_phase == "model_start":
+                        operator_text = "\n".join(startup_report.output)
+                        self.assertIn(operator_path.value, operator_text)
+                        self.assertIn(occurrence, operator_text)
+                        self.assertNotIn(diagnostic_secrets[0], operator_text)
+                        self.assertNotIn(source.value, operator_text)
+                        job_service.assert_not_called()
+
+                    expected = ["model_start", "service", "model_cleanup"]
+
+                    if failing_phase in ("policy", "execution"):
+                        expected = []
+                    elif failing_phase == "model_start":
+                        expected = ["model_start"]
 
                     self.assertEqual(expected, phases)
 
