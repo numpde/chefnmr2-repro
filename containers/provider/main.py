@@ -2,7 +2,6 @@
 
 import argparse
 import asyncio
-from contextlib import asynccontextmanager
 from hashlib import sha256
 import logging
 import pathlib
@@ -17,11 +16,9 @@ from provider_core.shared_grants import SharedGrants
 from provider_core.validation.upstream.nmr.v1.hello import AnalysisOffering
 
 if __package__:
-    from .application import Session, DISPLAY_NAME, CONSUMER_ID
-    from .provider import open_provider
+    from .application import open_application, DISPLAY_NAME, CONSUMER_ID
 else:
-    from application import Session, DISPLAY_NAME, CONSUMER_ID
-    from provider import open_provider
+    from application import open_application, DISPLAY_NAME, CONSUMER_ID
 
 
 async def serve(*, config: pathlib.Path) -> None:
@@ -34,17 +31,13 @@ async def serve(*, config: pathlib.Path) -> None:
     generation = sha256(configuration + b"\0" + provider_description.encode() + b"\0" + offering_description.encode()).hexdigest()
     clients = ProviderClients.from_config(deployment["api"], grants=SharedGrants(**deployment["shared"]))
     interpreter_settings = InterpreterSettings.from_config(deployment["interpreter"])
-    new_interpreter = interpreter_settings.new_interpreter
     policy = JobServicePolicy(**deployment["service"]["policy"])
     offering = AnalysisOffering(deployment["offering"]["analysis_kind"], offering_description)
-    configured_provider = open_provider(deployment)
+    application = open_application(deployment, clients=clients, interpreter_settings=interpreter_settings)
 
-    @asynccontextmanager
-    async def resources():
-        async with configured_provider as provider, provider.batches:
-            yield provider
+    def new_service(resources, *, stopping):
+        provider, new_session = resources
 
-    def new_service(provider, *, stopping):
         return JobService(
             provider_ref=clients.provider_ref,
             offerings=(
@@ -53,10 +46,7 @@ async def serve(*, config: pathlib.Path) -> None:
                     host=provider.inference.host,
                     consumer_id=CONSUMER_ID,
                     generation=generation,
-                    new_session=lambda: Session(
-                        provider,
-                        new_interpreter=new_interpreter,
-                    ),
+                    new_session=new_session,
                 ),
             ),
             host_failure_policy=HostFailurePolicy.STOP,
@@ -73,7 +63,7 @@ async def serve(*, config: pathlib.Path) -> None:
 
     await serve_provider(
         lifetime=ProviderLifetime(pathlib.Path(deployment["service"]["lifetime_directory"])),
-        resources=resources(),
+        resources=application,
         new_service=new_service,
         diagnostic_secrets=interpreter_settings.diagnostic_secrets,
     )

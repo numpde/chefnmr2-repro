@@ -20,8 +20,10 @@ defaults and public report format. The SDK supplies the machinery for batching,
 execution and result delivery.
 """
 
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from enum import auto
+from functools import partial
 from hashlib import sha256
 import logging
 
@@ -38,14 +40,28 @@ from provider_core.validation.errors import ValueRejected
 if __package__:
     from model.wire import ElucidationRequest, ElucidationResult, ModelFailure, request_defaults
     from .job_input import JobInput, interpret
+    from .provider import open_provider
 else:
     from wire import ElucidationRequest, ElucidationResult, ModelFailure, request_defaults
     from job_input import JobInput, interpret
+    from provider import open_provider
 
 
 log = logging.getLogger(__name__)
 DISPLAY_NAME = "ChefNMR2"
 CONSUMER_ID = "chefnmr2"
+
+
+def open_application(deployment, *, clients, interpreter_settings):
+    """Configure before admission; own model and batch scopes during service."""
+    configured_provider = open_provider(deployment)
+
+    @asynccontextmanager
+    async def resources():
+        async with configured_provider as provider, provider.batches:
+            yield provider, partial(Session, provider, new_interpreter=interpreter_settings.new_interpreter)
+
+    return resources()
 
 
 class FailureCode(ErrorCode):

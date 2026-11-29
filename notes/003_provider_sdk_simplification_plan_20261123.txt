@@ -2433,3 +2433,29 @@ reference checks. The final public images remain available by their exact IDs.
 No CUDA change, upstream scientific edit, push or deployment was performed.
 Chef's published dependency/default-runtime gate is closed. Structured API
 diagnostic storage/readback remains the separately documented server contract.
+
+Shared application composition — 2026-11-29
+-----------------------------------------
+
+The common bootstrap now delegates model/batch resource ownership and Session
+construction to open_application. Chef returns its existing resource scope and
+a fresh Session factory; MolDeTr can own its additional input-reader lifetimes
+behind the same interface. Chef's eager configuration refusal remains before
+lifetime acquisition, and batch retirement still precedes model retirement.
+All 25 provider checks pass with the changed source on the public SDK 0.8 image,
+including startup redaction, original-error/exclusion handling and fresh Sessions
+bound to the announced host. An independent actual-diff audit found no blocker.
+All 32 selected SDK diagnostic checks pass. The five previously shared runtime/
+build files are unchanged by this slice.
+
+The final focused retry of two structured-diagnostic cases passes against installed
+SDK 0.9 candidate cb3a0d5c and public common 0.1.1 ed3bb50e. Actual Chef failures
+cross signed HTTP transport and DeliveryService; the local TLS peer echoes the
+Job-safe graph. Counts, codec constraints and occurrence survive, with explicit
+omissions and no operator, foreign-source or configured-credential values.
+Original wheel hashes, 159/11 installed RECORD entries and pip check were
+verified. These are protocol-echo proofs, not API database/readback proofs.
+The original terminal/startup fixtures remain unchanged; test_graph.py and all
+attempt logs live in the existing ignored qualification group. Public SDK 0.9
+pins await the coordinator's final release handoff; no private pins are committed.
+Earlier fixture-only routing/reporter setup failures remain in that same log.

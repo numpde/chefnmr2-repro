@@ -22,6 +22,7 @@ from provider_core.process_call import ProcessCall
 from provider_core.scientific import HostedContribution
 from provider_core.scientific_call import ErrorPolicy
 from provider_core.transport import HttpResponse
+import application as application_module
 import provider as provider_module
 from application import Session, ElucidationReport, FailureCode
 from binding import Inference
@@ -123,7 +124,7 @@ settle_seconds = 2
                             patch.object(provider_main.InterpreterSettings, "from_config", return_value=interpreter_settings), \
                             patch("provider_core.job_service.termination_signals", return_value=nullcontext()), \
                             patch.object(provider_main, "ProviderLifetime", return_value=lifetime), \
-                            patch.object(provider_main, "open_provider", open_provider), \
+                            patch.object(application_module, "open_provider", open_provider), \
                             patch.object(provider_main, "JobService", return_value=service) as job_service:
                         if failing_phase in ("policy", "execution"):
                             with self.assertRaises(ValueError):
@@ -139,6 +140,8 @@ settle_seconds = 2
                             session = offering.new_session()
 
                             self.assertIs(session.new_interpreter, interpreter_settings.new_interpreter)
+                            self.assertIs(session.provider.inference.host, offering.host)
+                            self.assertIsNot(session, offering.new_session())
                         else:
                             with self.assertRaises(RuntimeError) as caught:
                                 await provider_main.serve(config=config)
