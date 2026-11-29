@@ -2351,3 +2351,13 @@ wheel lacks that bridge and is not publication-cleared. Provider/CPU pins and
 portable locks must use the actual final published SDK before this goal closes;
 there is no consumer codec, fallback exception or guessed release URL. CUDA and
 the upstream scientific source remain untouched.
+
+Worker completion logs now retain only the entry index. The scientific result's
+valid/sample counts remain in the typed reply, whose owner can authorize its
+recipient; an INPUT context does not authorize ordinary logging. One additional
+focused test passes with distinct result counts, a real codec roundtrip and
+captured worker logs. All 31 diagnostic checks still pass. The retained startup
+fixture test_startup.py separately reproduces three expected failures against
+the old private SDK: direct frame roundtrip plus actual constructor and missing-
+receipt ProcessCall startup lose the builtin families/classified evidence.
+These assertions remain pending the SDK-owned bridge, not suppressed or removed.

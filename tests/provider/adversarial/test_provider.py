@@ -393,6 +393,24 @@ class ProviderAdversarialTests(ProviderCase):
         with self.assertRaises(PayloadRejected):
             request_codec.decode(b'{"formula":"CH4","peaks":{}}')
 
+    async def test_result_counts_stay_in_typed_reply_without_worker_log_disclosure(self):
+        result = {**asdict(self.scientific_result), "n_valid": 123, "n_samples": 128}
+        worker = Inference(checkpoint_dirs=[], device="cpu", parameter_dtype="float32", recon_workers=1)
+        worker.model = SimpleNamespace(elucidate=Mock(return_value=result))
+        batch = ElucidationBatch([ElucidationRequest(formula="CH4", peaks=Peaks(), n_samples="adaptive", seed=0)])
+        codec = JsonDataclassCodec(format="test.result_counts.v1", value_type=ElucidationBatchResult)
+
+        with self.assertLogs("binding", level="INFO") as captured:
+            with patch.dict(sys.modules, {"chefnmr2.infer": SimpleNamespace(Peaks=Peaks)}):
+                reply = codec.decode(codec.encode(worker.elucidate_batch(batch=batch))).replies[0]
+
+        self.assertEqual((123, 128), (reply.n_valid, reply.n_samples))
+        messages = "\n".join(captured.output)
+        self.assertNotIn("123", messages)
+        self.assertNotIn("128", messages)
+        self.assertIn("adaptive", messages)
+        self.assertIn("Batch entry completed", messages)
+
     async def test_batch_failure_transport_keeps_facts_and_releases_scientific_frames(self):
         """Transport preserves classified evidence; these views do not grant Job access."""
         class ScientificInput:

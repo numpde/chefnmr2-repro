@@ -172,7 +172,7 @@ class Inference(sdk.Contribution):
                     # diagnostic bytes; the Attempt owner selects API/log views.
                     elucidation_reply = ModelFailure(diagnostic=snapshot(error))
                 else:
-                    log.info(f"Batch entry completed: {index=}, {elucidation_reply.n_valid=}, {elucidation_reply.n_samples=}")
+                    log.info(f"Batch entry completed: {index=}")
 
             replies.append(elucidation_reply)
 
