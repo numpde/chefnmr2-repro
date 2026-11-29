@@ -2401,3 +2401,35 @@ venv on the held provider image. No SDK production source was overlaid.
 This supersedes the pending private-boundary acceptance above. SDK release
 qualification/publication and final portable default images remain separate
 closure gates; no public SDK origin or publication success is inferred here.
+
+Released defaults completed — 2026-11-29
+---------------------------------------
+
+SDK 0.8.0 is now publicly released; its wheel is byte-identical to the accepted
+969a55e2 candidate. Both provider and CPU declarations use the immutable SDK
+index at commit 1f1468bf and diagnostics 0.1.0 at commit 91c52cdf. Their generated
+locks match the declaration hashes and contain only portable public origins.
+The complete selections contain 18 and 34 packages. An independent actual-diff
+audit confirmed every previous package artifact is unchanged except SDK/common
+and the qualified CPU Torch 2.15.0 upgrade. Transient PyPI CONNECT 502 failures
+were retried through the maintained lane; failed-attempt logs remain retained.
+
+Both normal offline images were rebuilt: provider 14080ce9 and CPU fa295692.
+Installed SDK/common versions and all 158/10 RECORD hashes match the public
+wheels; Chef source hashes and all 22 upstream scientific Python files match.
+Normal provider checks passed all 25 cases, and normal CPU unit checks passed
+all 12 cases. The existing ordered batch fixture ran through the public images
+and validated two batches/three entries, each with eight valid samples. The
+scientific child retired with status zero; worker logs were saved before the
+isolated project was removed. The prior patched-Torch cold/warm proof remains
+valid with the unchanged scientific sources/dependencies; it was not repeated
+solely for the reporting SDK update.
+
+The final batch and unit projects have no remaining containers, networks or
+volumes. Three empty owned Make scratch parents were removed. Qualification
+records, shared wheel caches and checkpoints remain. MolDeTr's owner released
+the two superseded proof aliases; both were retired after identity and container
+reference checks. The final public images remain available by their exact IDs.
+No CUDA change, upstream scientific edit, push or deployment was performed.
+Chef's published dependency/default-runtime gate is closed. Structured API
+diagnostic storage/readback remains the separately documented server contract.
