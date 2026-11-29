@@ -2323,3 +2323,31 @@ official CPU index advertises patched 2.15.0 for CPython 3.14, but its wheel is
 not cached here. Only its index and hashed metadata were read; no new science
 installation or large download was attempted. Exact proof and artifact facts
 remain in the existing qualification run record.
+
+Error-reporting completion goal — 2026-11-29
+------------------------------------------
+
+Work now runs on main at the user's request. Chef-owned checkpoint admission
+and constructor refusals use the SDK's ValueRejected with deferred templates.
+Only the missing-receipt path adds a DiagnosticError/FileNotFoundError subclass,
+preserving the native open cause and existing missing-file handling. Paths,
+observed digests and configuration are OPERATOR facts. Expected schema, policy,
+dtype choices and minimum workers come from the actual guard values; diagnostic
+strings do not maintain a second copy of these constraints. The prepared-input
+refusal also uses ValueRejected and never renders an unowned object.
+
+All 31 relevant SDK diagnostic repository checks pass across the provider/model
+modules and their unit/provider tests, with no baseline suppressions. Two narrow
+machine-string annotations preserve the generated TOML/YAML fixture syntax.
+Twelve unit and 24 provider checks pass with the installed, hash-verified private
+SDK wheel 5fecb64dc522965b34559c4c60d39fbc62b8ddbfc5893acabd0ea1df9ff87692
+and public diagnostics 0.1.0 in a disposable venv on the held CPU image. These
+prove private producer behavior, classification, original causes, descriptor
+semantics and no scientific replay; they do not prove the pending SDK startup
+bridge. Callsite capture occurs before unittest clears the native traceback.
+
+The SDK owner accepted the startup snapshot transport work. The retained private
+wheel lacks that bridge and is not publication-cleared. Provider/CPU pins and
+portable locks must use the actual final published SDK before this goal closes;
+there is no consumer codec, fallback exception or guessed release URL. CUDA and
+the upstream scientific source remain untouched.

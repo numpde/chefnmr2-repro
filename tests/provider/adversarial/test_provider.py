@@ -97,7 +97,7 @@ observation_seconds = 1
 recovery_seconds = 10
 retry_max_seconds = 2
 settle_seconds = 2
-''',
+''',  # machine-string: TOML fixture values must retain their configuration syntax.
                     encoding="utf-8",
                 )
 
@@ -154,6 +154,26 @@ settle_seconds = 2
 
 
 class ProviderAdversarialTests(ProviderCase):
+    async def test_foreign_prepared_input_does_not_render_or_start_science(self):
+        class UnownedInput:
+            def __repr__(self):
+                raise AssertionError("An unowned input must not be rendered")
+
+        for prepared in (None, UnownedInput()):
+            with self.assertRaises(ValueError):
+                await self.session.execute(prepared, report_condition=self.condition)
+
+        self.provider.inference.assert_not_called()
+
+    async def test_reused_prepared_input_does_not_replay_science(self):
+        prepared = await self.prepare_input({"formula": "CH4", "peaks": {}})
+        await self.session.execute(prepared, report_condition=self.condition)
+
+        with self.assertRaises(ValueError):
+            await self.session.execute(prepared, report_condition=self.condition)
+
+        self.provider.inference.assert_awaited_once()
+
     async def test_job_cannot_override_the_deployment_sample_budget(self):
         outcome = await self.prepare_input({"formula": "CH4", "peaks": {}, "n_samples": 1000000})
 

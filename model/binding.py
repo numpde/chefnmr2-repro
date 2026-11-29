@@ -9,8 +9,9 @@ from contextlib import contextmanager, ExitStack
 from glob import glob
 from typing import TYPE_CHECKING
 
-from nmr_diagnostics import Sensitivity, sensitivity, snapshot
+from nmr_diagnostics import DiagnosticError, Sensitive, Sensitivity, sensitivity, snapshot
 import provider_core.scientific as sdk
+from provider_core.validation.errors import ValueRejected
 
 if __package__:
     from .wire import ElucidationBatch, ElucidationBatchResult, ElucidationResult, ModelFailure
@@ -21,6 +22,10 @@ if TYPE_CHECKING:
     from chefnmr2.infer import ChefNMR2
 
 log = logging.getLogger(__name__)
+
+
+class MissingSanitizationReceipt(DiagnosticError, FileNotFoundError):
+    """Keep missing-file handling when a checkpoint's receipt is absent."""
 
 
 def expand_checkpoint_dirs(patterns):
@@ -34,38 +39,59 @@ def verified_weights(path, companions=()):
     path = pathlib.Path(path)
     paths = [path, *(pathlib.Path(companion) for companion in companions)]
     marker = path.with_name(path.name + ".sanitized.json")
+    checkpoint = Sensitive(str(path), Sensitivity.OPERATOR)
 
     with ExitStack() as opened:
         try:
             receipt_stream = opened.enter_context(marker.open())
         except FileNotFoundError as error:
-            raise FileNotFoundError(
-                f"Cannot load {path}: its sanitization receipt is missing; run make weights/sanitize."
+            raise MissingSanitizationReceipt(
+                t"Cannot load {checkpoint=}: its sanitization receipt is missing; run make weights/sanitize."
             ) from error
 
         receipt = json.load(receipt_stream)
 
-        if (
-            (receipt["schema"] != 1) or
-            (receipt["policy"] != "torch-weights-only-v1") or
-            not {item.name for item in paths}.issubset(receipt["files"])
-        ):
-            raise ValueError(f"Cannot load {path}: its sanitization receipt does not cover the selected files and policy")
+        required_schema = 1
+
+        if receipt["schema"] != required_schema:
+            receipt_schema = Sensitive(receipt["schema"], Sensitivity.OPERATOR)
+            expected_schema = Sensitive(required_schema, Sensitivity.PUBLIC)
+            raise ValueRejected(t"Cannot load {checkpoint=}: sanitization receipt {receipt_schema=} must match {expected_schema=}.")
+
+        required_policy = "torch-weights-only-v1"
+
+        if receipt["policy"] != required_policy:
+            receipt_policy = Sensitive(receipt["policy"], Sensitivity.OPERATOR)
+            expected_policy = Sensitive(required_policy, Sensitivity.PUBLIC)
+            raise ValueRejected(t"Cannot load {checkpoint=}: sanitization receipt {receipt_policy=} must match {expected_policy=}.")
+
+        required_files = {item.name for item in paths}
+
+        if not required_files.issubset(receipt["files"]):
+            selected_files = Sensitive(tuple(sorted(required_files)), Sensitivity.OPERATOR)
+            receipt_files = Sensitive(tuple(receipt["files"]), Sensitivity.OPERATOR)
+            raise ValueRejected(t"Cannot load {checkpoint=}: sanitization receipt does not cover the selected files; {selected_files=}, {receipt_files=}.")
 
         streams = {item: opened.enter_context(item.open("rb")) for item in paths}
 
         for (item, stream) in streams.items():
             digest = hashlib.file_digest(stream, "sha256").hexdigest()
+            recorded_digest = receipt["files"][item.name]
 
-            if digest != receipt["files"][item.name]:
-                raise ValueError(f"Cannot load {item}: SHA-256 {digest} differs from its sanitization receipt")
+            if digest != recorded_digest:
+                checkpoint_file = Sensitive(str(item), Sensitivity.OPERATOR)
+                observed_sha256 = Sensitive(digest, Sensitivity.OPERATOR)
+                receipt_sha256 = Sensitive(recorded_digest, Sensitivity.OPERATOR)
+                raise ValueRejected(
+                    t"Cannot load {checkpoint_file=}: its digest differs from the sanitization receipt; {observed_sha256=}, {receipt_sha256=}."
+                )
 
             stream.seek(0)
 
         # Managed writers invalidate the receipt before replacing covered files.
         # Recheck after opening and hashing; the retained descriptors then stay fixed.
         if not os.path.samestat(os.fstat(receipt_stream.fileno()), marker.stat()):
-            raise ValueError(f"Cannot load {path}: sanitization changed while opening the checkpoint")
+            raise ValueRejected(t"Cannot load {checkpoint=}: sanitization changed while opening the checkpoint.")
 
         yield streams
 
@@ -74,14 +100,19 @@ class Inference(sdk.Contribution):
     def __init__(self, *, checkpoint_dirs: list[str], device: str, parameter_dtype: str, recon_workers: int) -> None:
         super().__init__()
 
-        if recon_workers < 1:
-            raise ValueError(f"Native inference requires an owned reconstruction pool; {recon_workers=}")
+        minimum_workers = 1
 
-        if parameter_dtype not in ("float32", "bfloat16"):
-            raise ValueError(
-                f"Cannot initialize ChefNMR2: parameter_dtype={parameter_dtype!r}; "
-                "choose float32 or bfloat16 for floating-point parameters and buffers."
-            )
+        if recon_workers < minimum_workers:
+            requested_workers = Sensitive(recon_workers, Sensitivity.OPERATOR)
+            required_workers = Sensitive(minimum_workers, Sensitivity.PUBLIC)
+            raise ValueRejected(t"Cannot initialize ChefNMR2: its owned reconstruction pool needs {requested_workers=} to be at least {required_workers=}.")
+
+        supported_dtypes = ("float32", "bfloat16")
+
+        if parameter_dtype not in supported_dtypes:
+            requested_dtype = Sensitive(parameter_dtype, Sensitivity.OPERATOR)
+            accepted_dtypes = Sensitive(supported_dtypes, Sensitivity.PUBLIC)
+            raise ValueRejected(t"Cannot initialize ChefNMR2: {requested_dtype=} must be one of {accepted_dtypes=}.")
 
         self.parameter_dtype = parameter_dtype
         self.checkpoint_dirs = checkpoint_dirs

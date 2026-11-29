@@ -31,6 +31,7 @@ from provider_core.contribution_errors import ErrorCode
 from provider_core.failure_collection import FailureCollector
 from provider_core.interpreter import InterpretationFailed, InterpretationInputRejected
 from provider_core.payload import EncodedPayload, JsonDataclassCodec, PayloadRejected
+from provider_core.validation.errors import ValueRejected
 
 if __package__:
     from model.wire import ElucidationRequest, ElucidationResult, ModelFailure, request_defaults
@@ -128,7 +129,7 @@ class Session:
         """Activate this job in the shared batch; map only its verified entry result."""
 
         if (prepared is None) or (prepared is not self.prepared):
-            raise ValueError(f"{prepared=} should be this session's unused prepared input")
+            raise ValueRejected("Cannot execute ChefNMR2: use an input prepared by this session that has not already been used.")
 
         self.prepared = None
 

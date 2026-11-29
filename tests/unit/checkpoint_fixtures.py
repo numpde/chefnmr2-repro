@@ -61,7 +61,9 @@ class CheckpointCase(unittest.TestCase):
             },
         )
 
-        config.write_text(f"fixture:\n  name: {tag}\n")
+        config.write_text(
+            f"fixture:\n  name: {tag}\n",  # machine-string: YAML checkpoint configuration preserves the model fixture name.
+        )
 
         sanitize.sanitize(
             weights,
