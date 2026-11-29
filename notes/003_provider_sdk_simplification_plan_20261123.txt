@@ -2459,3 +2459,42 @@ The original terminal/startup fixtures remain unchanged; test_graph.py and all
 attempt logs live in the existing ignored qualification group. Public SDK 0.9
 pins await the coordinator's final release handoff; no private pins are committed.
 Earlier fixture-only routing/reporter setup failures remain in that same log.
+
+
+Published structured reporting defaults — 2026-11-29
+---------------------------------------------------
+
+Provider and CPU now pin public SDK 0.9.0 and diagnostics 0.1.1 through immutable
+index commits 9fa9585c and 874d4448. Public wheel hashes are 07de2d20 and ed3bb50e;
+separate metadata and downloaded artifact hashes were verified. Both maintained
+locks regenerated successfully with 18/34 packages and matching project hashes.
+An independent four-file diff audit confirmed only SDK/common artifact records
+changed; all scientific dependencies, targets and other package records match.
+No private origins or local artifact paths enter these portable locks.
+Transient CONNECT 502 attempts were retained and retried through the same lane.
+
+Normal offline images are provider
+sha256:2d4f5fbb6a192af2e98bbaddfeff939727c530079e70c5220c2f669ce4148989
+and CPU
+sha256:e5cda62eda5a330120a826018c572c21b2e8d06862c6e3feaecec25f3b71357e.
+Both contain SDK 0.9.0/common 0.1.1 with all 159/11 installed RECORD hashes
+verified and pip check clean. Python remains 3.14.10 and CPU Torch 2.15.0+cpu.
+All seven provider source files, both scientific adapter files and 22 upstream
+scientific Python files match this checkout. Normal provider checks passed 25
+cases and CPU unit checks passed 12. The shared application factory is included
+in the provider image. Existing ignored qualification logs retain the receipts.
+
+The final published SDK differs from the accepted cb3a0d5c candidate only in
+METADATA/RECORD; all 153 package files and dependency declarations are identical.
+The two actual signed Chef terminal/echo/privacy cases above therefore qualify
+the published runtime behavior. Unchanged scientific sources/dependencies retain
+the prior real ordered-batch and cold/warm evidence; heavy model work was not
+repeated for this reporting-only dependency update. API persistence/readback is
+the API owner's separate proof; diagnostic readback requires include_diagnostic=true.
+This local protocol proof does not establish deployment or production storage.
+
+The unit Compose project has no containers, networks or volumes remaining.
+Disposable provenance containers retired, and empty owned build/lock scratch
+parents were removed. Qualification evidence, checkpoints, shared caches and
+qualified images remain. CUDA's existing user edit is preserved untouched.
+No scientific source change, push or deployment belongs to this slice.
