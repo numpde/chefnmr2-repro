@@ -2535,7 +2535,8 @@ regenerated: 18 provider/34 CPU packages, matching project hashes and targets,
 only the SDK artifact record changed, and no private/local origins are present.
 Three initial CPU metadata-lane CONNECT 502 failures remain in the log; the
 fourth unchanged maintained attempt succeeded. Earlier uv exit results were not
-retained by Wheelhouse 2.1, so no claim is made about those underlying solves.
+retained by the pinned Wheelhouse 0.2.0 tool, so no claim is made about those
+underlying solves.
 
 The final public wheel differs from private b36de815 only in seven Python files
 with identical ASTs and RECORD; all metadata/dependencies are byte-identical.
@@ -2556,3 +2557,34 @@ formatting-only blank lines preserve all nonblank lines and the parsed AST.
 The unit project is physically empty; disposable probes and owned empty scratch
 retired. Evidence, shared caches, checkpoints and held/final images remain.
 CUDA's existing user edit is untouched. No push, deployment or API storage claim.
+
+
+Published SDK 0.11 dependency closure — 2026-11-29
+------------------------------------------------
+
+Both normal roles now pin public SDK 0.11.0 through immutable index 3522f7b3.
+Public wheel f73343c7 and metadata fef48ddc were independently verified. Both
+normal metadata-only resolutions succeeded first attempt: 18/34 packages,
+matching project hashes/targets, only the SDK artifact record changed, and no
+private/local origins. Common 0.1.1 and the full scientific dependency selection
+are unchanged. The earlier Wheelhouse version label above is corrected to the
+actual pinned 0.2.0; the tool pin and acquisition route were not changed.
+
+Normal provider checks passed 26 cases and CPU units passed 12. Because SDK
+shared HTTP transport changed, the two existing signed terminal graph/echo/
+privacy cases also ran and passed on the normal public provider image, with
+no production-source overlay. Installed 18/34 versions, all 161 SDK/11 common
+RECORD hashes, seven provider and 24 CPU source files were verified. Python
+remains 3.14.10 and Torch 2.15.0+cpu. Build-time pip check passes in both images.
+
+Provider image:
+sha256:12e90ecddcb0fd24c4e2cf2d9d572c16a15f3033d013077a1ae4556354b1aaa9
+CPU image:
+sha256:f610b817a04cd0bd5aa66308ec23cb1db2c4e0d5cee4b71fa5732d9a4e728f32
+
+Chef has no source-workspace adapter, so this update adds no cache/profile or
+scientific code. Existing numerical/checkpoint evidence remains; heavy model
+work was not repeated. This Chef proof does not qualify cache-owner behavior
+or API database persistence. Unit resources and disposable probes retired;
+owned empty scratch parents were removed. Evidence, shared caches, checkpoints
+and held/final images remain. CUDA's user edit is untouched. No push/deployment.
