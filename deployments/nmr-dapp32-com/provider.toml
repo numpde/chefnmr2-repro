@@ -93,6 +93,7 @@ gid = 1000
 [service]
 lifetime_directory = "/run/provider-lifetime"
 maximum_preparations = 2
+allowed_job_states = ["open"]
 
 # Reserve before START; slow science, retirement or delivery retains its claim.
 [service.limits]
@@ -105,9 +106,20 @@ maximum_input_bytes = 262144
 feed_seconds = 5
 hello_seconds = 3600
 observation_seconds = 1
-recovery_seconds = 90
-retry_max_seconds = 30
+drain_retry_seconds = 30
 settle_seconds = 10
+
+[service.delivery_retry]
+initial_seconds = 5
+max_seconds = 30
+
+[service.observation_recovery]
+gap_seconds = 90
+backoff_max_seconds = 30
+
+[service.condition_recovery]
+window_seconds = 90
+backoff_max_seconds = 30
 
 # Each job gets a fresh conversation; the SDK shares endpoint retry delays.
 [interpreter.policy]

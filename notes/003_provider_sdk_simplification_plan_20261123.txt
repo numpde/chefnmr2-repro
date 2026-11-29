@@ -2498,3 +2498,61 @@ Disposable provenance containers retired, and empty owned build/lock scratch
 parents were removed. Qualification evidence, checkpoints, shared caches and
 qualified images remain. CUDA's existing user edit is preserved untouched.
 No scientific source change, push or deployment belongs to this slice.
+
+
+SDK 0.10 explicit service-policy preparation — 2026-11-29
+-------------------------------------------------------
+
+The shared main now constructs SDK ObservationRecovery/ConditionRecovery from
+required deployment tables and supplies explicit delivery, allowed-state, Hello
+and stop policies. Timings preserve the old values at their distinct owners.
+Application resources also return the readiness callback: Chef supplies None
+because raw JSON can bypass interpretation; MolDeTr may supply its real cooldown.
+The Hello callback rethrows the identical original failure after SDK exchange
+retirement. This is the deliberate consumer policy, without a local retry loop.
+
+Private immutable SDK b36de815 passes 26 provider checks and the two existing
+actual signed terminal graph/echo/privacy cases. All 160 installed SDK RECORD
+hashes and pip check pass; 32 SDK diagnostic checks pass on the changed production
+files. An independent five-file audit found no defect. Evidence remains in the
+existing ignored qualification group, including the initial noexec-venv setup
+failure and the successful symlinked-interpreter retry. Scientific sources,
+checkpoints, dependency selections and CUDA were not changed or requalified.
+
+This prepares the 0.10 interface; the current public pins still describe 0.9.
+The source/config slice is pending the coordinated public 0.10 pin/lock closure
+and must not be treated as a qualified 0.9 default runtime. No private pin,
+published URL, API storage claim or deployment is inferred from these proofs.
+
+
+Published SDK 0.10 default closure — 2026-11-29
+--------------------------------------------
+
+The pending 0.10 source/pin gate above is now closed. Both normal roles pin
+public SDK 0.10.0 through immutable index commit 3bc9161a; common remains 0.1.1.
+Public wheel 74c3bb9b and metadata afd5d3e7 were verified. Both normal locks
+regenerated: 18 provider/34 CPU packages, matching project hashes and targets,
+only the SDK artifact record changed, and no private/local origins are present.
+Three initial CPU metadata-lane CONNECT 502 failures remain in the log; the
+fourth unchanged maintained attempt succeeded. Earlier uv exit results were not
+retained by Wheelhouse 2.1, so no claim is made about those underlying solves.
+
+The final public wheel differs from private b36de815 only in seven Python files
+with identical ASTs and RECORD; all metadata/dependencies are byte-identical.
+The two accepted actual signed terminal graph/privacy cases retain their force.
+Normal public images passed all 26 provider and 12 CPU unit cases, including the
+Hello original-failure/retirement case and startup exclusion/privacy cases.
+Installed 18/34 versions, all 160 SDK/11 common RECORD files, seven provider and
+24 CPU source files were verified. Python remains 3.14.10, Torch 2.15.0+cpu and
+all 22 upstream scientific Python files match. The unchanged scientific stack
+retains its earlier cold/warm and ordered-batch qualification; no heavy rerun.
+
+Provider image:
+sha256:c7d8e5d399f38517cd6e98fda7137b84be51e15817dd0e2b8561de14de0bc957
+CPU image:
+sha256:2c024bc691b93b3f606738c2d4b1f09120c8419d48bde32535bd1e2e143f236c
+Shared main remains byte-identical with MolDeTr, SHA-256 6a16db08. Its four
+formatting-only blank lines preserve all nonblank lines and the parsed AST.
+The unit project is physically empty; disposable probes and owned empty scratch
+retired. Evidence, shared caches, checkpoints and held/final images remain.
+CUDA's existing user edit is untouched. No push, deployment or API storage claim.

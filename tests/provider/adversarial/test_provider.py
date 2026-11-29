@@ -15,7 +15,9 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock, patch
 from nmr_diagnostics import DiagnosticCodec, DiagnosticError, Sensitive, Sensitivity, render, sensitivity, snapshot
 from provider_core.analysis import AnalysisFailure, AnalysisOutcomeUnresolved, AnalysisSuccess
+from provider_core.api_errors import ApiFailure
 from provider_core.chat_errors import ChatFailed
+from provider_core.hello_publisher import HelloPublisher
 from provider_core.lifetime import ProviderLifetime
 from provider_core.payload import JsonDataclassCodec, PayloadRejected
 from provider_core.process_call import ProcessCall
@@ -33,6 +35,26 @@ from provider_fixtures import ProviderCase
 
 
 class ProviderLifetimeTests(unittest.IsolatedAsyncioTestCase):
+    async def test_hello_failure_retires_the_exchange_and_escapes_unchanged(self):
+        failure = ApiFailure("hello", "fixture publication refused")
+        api = SimpleNamespace(publish_hello=AsyncMock(side_effect=failure), retire=AsyncMock())
+        publisher = HelloPublisher(
+            api,
+            provider_ref="provider:fixture",
+            display_name="ChefNMR2",
+            description="fixture",
+            offerings=lambda: (),
+            stopping=asyncio.Event(),
+            retry_policy=provider_main.new_hello_retry_policy(api),
+        )
+
+        with self.assertRaises(ApiFailure) as caught:
+            await publisher.refresh()
+
+        self.assertIs(caught.exception, failure)
+        api.publish_hello.assert_awaited_once()
+        api.retire.assert_awaited_once_with(owner=publisher)
+
     async def test_exclusion_remains_through_service_and_model_cleanup(self):
         for failing_phase in (None, "policy", "execution", "model_start", "service", "model_cleanup"):
             with self.subTest(failing_phase=failing_phase), TemporaryDirectory() as directory:
@@ -94,6 +116,7 @@ seed = 0
 [service]
 lifetime_directory = {json.dumps(str(root))}
 maximum_preparations = 2
+allowed_job_states = ["open"]
 [service.limits]
 maximum_attempts = 4
 maximum_control_bytes = 524288
@@ -103,9 +126,17 @@ maximum_input_bytes = 262144
 feed_seconds = {0 if failing_phase == "policy" else 1}
 hello_seconds = 60
 observation_seconds = 1
-recovery_seconds = 10
-retry_max_seconds = 2
+drain_retry_seconds = 2
 settle_seconds = 2
+[service.delivery_retry]
+initial_seconds = 1
+max_seconds = 2
+[service.observation_recovery]
+gap_seconds = 10
+backoff_max_seconds = 2
+[service.condition_recovery]
+window_seconds = 10
+backoff_max_seconds = 2
 ''',  # machine-string: TOML fixture values must retain their configuration syntax.
                     encoding="utf-8",
                 )
@@ -135,6 +166,15 @@ settle_seconds = 2
 
                             self.assertEqual(service_arguments["diagnostic_secrets"], diagnostic_secrets)
                             self.assertEqual(service_arguments["display_name"], "ChefNMR2")
+                            self.assertIs(service_arguments["execution_stopping"], service_arguments["stopping"])
+                            self.assertEqual(service_arguments["allowed_job_states"], frozenset({"open"}))
+                            self.assertEqual(service_arguments["delivery_retry_initial_seconds"], 1)
+                            self.assertEqual(service_arguments["delivery_retry_max_seconds"], 2)
+                            self.assertEqual(service_arguments["observation_recovery"].gap_seconds, 10)
+                            self.assertEqual(service_arguments["condition_recovery"].window_seconds, 10)
+                            self.assertIs(service_arguments["new_hello_retry_policy"], provider_main.new_hello_retry_policy)
+                            self.assertIsNone(service_arguments["on_hello_accepted"])
+                            self.assertIsNone(service_arguments["pre_start_delay_seconds"])
                             (offering,) = service_arguments["offerings"]
                             self.assertEqual(offering.consumer_id, "chefnmr2")
                             session = offering.new_session()
