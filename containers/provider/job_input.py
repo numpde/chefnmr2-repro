@@ -1,13 +1,12 @@
 """Extract ChefNMR2 observations; the SDK owns model turns and endpoint cleanup."""
 
-import asyncio
 from dataclasses import dataclass
 import pathlib
 import tomllib
 
 from provider_core.adapters.chat_completions.tools import function_tool
 from provider_core.conversation import ToolFinished, ToolRejected
-from provider_core.interpreter import ModelReportedInterpretationProblem, ModelWindowExpired
+from provider_core.interpreter import ModelReportedInterpretationProblem
 from provider_core.payload import PayloadRejected
 from provider_core.input_tool import InputToolDefinition
 
@@ -49,9 +48,6 @@ async def interpret(interpreter, source, *, codec, require_execution):
 
     async def dispatch(name, arguments, *, not_after):
         require_execution()
-
-        if asyncio.get_running_loop().time() >= not_after:
-            raise ModelWindowExpired()
 
         if name == "report_interpretation_problem":
             raise ModelReportedInterpretationProblem(model_summary="The model could not establish one complete formula and peak set from the source.")

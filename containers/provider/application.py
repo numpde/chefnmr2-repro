@@ -76,9 +76,6 @@ class Session:
     async def prepare(self, acknowledged, instructions, *, report_condition):
         """Route JSON directly; interpret prose before allocating scientific work."""
 
-        if acknowledged.start.input != instructions.identity:
-            raise ValueError(f"{acknowledged.start.input=} should match {instructions.identity=}")
-
         evidence = ProtectedEvidence("chefnmr2.input_digest.v1", sha256(instructions.specification_bytes).hexdigest().encode())
 
         try:
