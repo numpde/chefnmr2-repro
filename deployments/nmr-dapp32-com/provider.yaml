@@ -1,5 +1,19 @@
 services:
   provider:
+    # Read the explicitly installed ProArt runtime files; startup never copies keys.
+    volumes:
+    - type: bind
+      source: /home/ra/.local/share/nmr/credentials/run/chefnmr2-pa-a/credential.json
+      target: /run/credentials/credential.json
+      read_only: true
+      bind:
+        create_host_path: false
+    - type: bind
+      source: /home/ra/.local/share/nmr/credentials/run/chefnmr2-pa-a/interpreter.key
+      target: /run/credentials/interpreter.key
+      read_only: true
+      bind:
+        create_host_path: false
     cpus: 1
     mem_limit: 512m
     memswap_limit: 512m
@@ -19,9 +33,6 @@ configs:
   interpreter_dns:
     file: /run/systemd/resolve/resolv.conf
 volumes:
-  credentials:
-    external: true
-    name: chefnmr2-nmr-dapp32-com_credentials
   api-proxy:
     external: true
     name: nmr-api-delivery-proxy-socket

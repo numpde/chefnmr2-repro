@@ -1,5 +1,13 @@
 services:
   provider:
+    # Keep this host's existing localhost credential volume unchanged.
+    volumes:
+    - type: volume
+      source: credentials
+      target: /run/credentials
+      read_only: true
+      volume:
+        nocopy: true
     configs:
     - source: localhost_api_ca
       target: /run/config/api-ca.pem

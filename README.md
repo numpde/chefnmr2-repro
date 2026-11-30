@@ -143,9 +143,23 @@ that deployment's images and device.
 `nmr-dapp32-com` targets the public API as `provider:chefnmr2-pa-a`, using system
 CA trust. Its interpreter proxy reads the host's upstream DNS servers from
 `/run/systemd/resolve/resolv.conf`; its interface-bound DNS cannot use Docker's
-loopback resolver. It requires the shared delivery volumes below and
-`chefnmr2-nmr-dapp32-com_credentials`, containing its dedicated `credential.json`
-and `interpreter.key` with the same ownership and permissions as localhost.
+loopback resolver. It requires the shared delivery volumes below and the two
+canonical runtime files under
+`/home/ra/.local/share/nmr/credentials/run/chefnmr2-pa-a/`: `credential.json`
+and `interpreter.key`, each bound individually read-only with
+`create_host_path: false`. Provision them explicitly once; startup never copies
+keys. Operator-owned directories are mode `0700`; files are mode `0400` and
+owned by the mapped runtime UID/GID. On ProArt's rootless `science` engine,
+container `65532:65532` maps to host `165531:165531`, measured with the existing
+`linux-idmap` owner. Re-measure if the engine or user namespace changes.
+
+Issuer originals and the previous credential volume are retained. An installed
+runtime file is distinct from an issuer backup. Credential rotation requires a
+new credential reference, explicit installation, provider recreation and a
+signed check; review pending outbox dependence before retiring the old credential.
+Changing an issuer original does not update an installed file or a running
+provider. No rotation or provider recreation is part of this mount migration.
+This ProArt checkout keeps localhost's existing credential volume unchanged.
 
 `deployments/localhost/provider.toml` selects the API endpoint and identity,
 model settings, batching and execution limits. Before deployment, provide:
