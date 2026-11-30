@@ -2628,3 +2628,34 @@ containers/networks/volumes; zero Docker resources needed deletion. One empty
 owned build parent was removed; all selected/held images, caches, checkpoints,
 evidence and live/legacy deployment volumes remain. CUDA's existing user edit
 is untouched. No live provider start, API request, push or deployment occurred.
+
+Local credential custody, 2026-11-30
+----------------------------------
+The shared provider recipe no longer grants a credential directory volume.
+Localhost binds credential.json and interpreter.key individually, read-only and
+with create_host_path false, from the agreed operator root:
+/home/ra/.local/share/nmr/credentials/dev-local/chefnmr2-fw-a/.
+The production overlay now supplies its previous identical RO/nocopy volume
+grant explicitly; normalized effective production configuration matches HEAD
+before this migration (mount order normalized), with no runtime action there.
+
+The verified captured linux-idmap 0.3.4 owner measured the actual science engine
+and a04969f0 image: runtime UID/GID 65532 maps to host 165531, with probe retirement
+confirmed before admitting the result. Operator-owned directories remain 0700;
+the two installed runtime files are mapped-runtime-owned 0400. One explicit
+installation retained the original volume and compared both copies byte-for-byte
+without printing contents or private hashes. Initial chmod-after-chown ordering
+failed, leaving one private 0600 file; chmod-before-final-chown completed the
+same owned installation. No issuer original or existing volume was modified.
+
+Maintained local rendering confirms exactly two credential file binds, granted
+only to the provider. A disposable network-none container using the exact
+rendered binds/configs on the unchanged public SDK 0.11 provider image admitted
+the API signing identity and interpreter settings through their real SDK owners.
+Both secret mount flags were read-only; owner/mode admission passed as UID65532.
+The receipt is in the existing qualification run.log. This is source/provisioning
+closure, not provider startup or credential rotation. Rotation needs a newly
+issued credential reference, explicit installation/reload/signed verification,
+and review of pending outbox dependence before old-credential retirement.
+No science checks, image rebuild, provider start, API request, production runtime
+change, old-volume deletion, push or CUDA edit was performed.

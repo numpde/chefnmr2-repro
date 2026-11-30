@@ -1,5 +1,13 @@
 services:
   provider:
+    # Retain this deployment's existing credential custody and mount unchanged.
+    volumes:
+    - type: volume
+      source: credentials
+      target: /run/credentials
+      read_only: true
+      volume:
+        nocopy: true
     cpus: 1
     mem_limit: 512m
     memswap_limit: 512m

@@ -1,5 +1,19 @@
 services:
   provider:
+    # Read the canonical local copies directly; no startup copy or secret volume.
+    volumes:
+    - type: bind
+      source: /home/ra/.local/share/nmr/credentials/dev-local/chefnmr2-fw-a/credential.json
+      target: /run/credentials/credential.json
+      read_only: true
+      bind:
+        create_host_path: false
+    - type: bind
+      source: /home/ra/.local/share/nmr/credentials/dev-local/chefnmr2-fw-a/interpreter.key
+      target: /run/credentials/interpreter.key
+      read_only: true
+      bind:
+        create_host_path: false
     configs:
     - source: localhost_api_ca
       target: /run/config/api-ca.pem
@@ -23,9 +37,6 @@ configs:
   interpreter_dns:
     file: secrets/localhost/resolv.conf
 volumes:
-  credentials:
-    external: true
-    name: chefnmr2-inference_credentials
   api-proxy:
     external: true
     name: nmr-api-delivery-proxy-socket

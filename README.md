@@ -153,9 +153,10 @@ model settings, batching and execution limits. Before deployment, provide:
 - An already-running local API and shared delivery service, with the external
   proxy/outbox volumes named in [provider.yaml](deployments/localhost/provider.yaml).
   This repository does not provision those services.
-- `chefnmr2-inference_credentials` containing `credential.json` and
-  `interpreter.key`, each UID:GID `65532:65532`, mode `0600`. The API credential
-  must match the configured provider identity. Use dedicated credentials.
+- `/home/ra/.local/share/nmr/credentials/dev-local/chefnmr2-fw-a/credential.json`
+  and `interpreter.key`, bound individually read-only into `/run/credentials`.
+  These are the canonical runtime copies; startup does not copy credentials.
+  The API credential must match the configured provider identity.
 - `secrets/localhost/api-ca.pem`, the local API's public CA certificate.
 - `secrets/localhost/resolv.conf` containing reachable non-loopback IPv4 DNS
   servers for the interpreter proxy.
@@ -163,6 +164,24 @@ model settings, batching and execution limits. Before deployment, provide:
 Keep credentials outside Git. Manual operations load only the science overlay;
 the API overlay adds credentials and delivery sockets. Localhost also supplies
 its private CA and resolver configuration.
+
+Provision the local runtime files once, preserving the issuer originals. Keep
+their directories operator-owned with mode `0700`. The SDK requires regular
+secret files owned by the provider's effective UID, with mode `0400` or `0600`.
+On `fw`'s rootless `science` engine, container UID:GID `65532:65532` maps to host
+`165531:165531`; the local copies use mode `0400`. Re-measure that mapping with
+`linux-idmap` if the engine or user namespace changes. An operator-owned `0600`
+file does not satisfy the SDK's runtime ownership check merely because it is
+mounted read-only. Existing credential volumes are retained; the local provider
+no longer mounts its old volume. Production retains its existing volume mount.
+
+An issuer backup and an installed runtime file serve different purposes. To
+rotate an API credential, issue a replacement with a new credential reference,
+explicitly install it with the mapped ownership and private mode, recreate the
+provider to reload its signer, and verify a signed request. Review pending
+outbox dependence before retiring the old credential. Changing the issuer
+original does not update the installed file or a running provider. This
+migration does not rotate credentials.
 
 Run builds, tests and startup sequentially on the same selected engine. Inspect
 the API configuration, test the built images, then start them. Use
