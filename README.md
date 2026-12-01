@@ -143,9 +143,8 @@ that deployment's images and device.
 `nmr-dapp32-com` targets the public API as `provider:chefnmr2-pa-a`, using system
 CA trust. Its interpreter proxy reads the host's upstream DNS servers from
 `/run/systemd/resolve/resolv.conf`; its interface-bound DNS cannot use Docker's
-loopback resolver. It requires the shared delivery volumes below and
-`chefnmr2-nmr-dapp32-com_credentials`, containing its dedicated `credential.json`
-and `interpreter.key` with the same ownership and permissions as localhost.
+loopback resolver. It requires the shared delivery volumes below and its own
+installed files under `~/.local/share/nmr/credentials/nmr.dapp32.com/run/chefnmr2-pa-a/`.
 
 `deployments/localhost/provider.toml` selects the API endpoint and identity,
 model settings, batching and execution limits. Before deployment, provide:
@@ -153,8 +152,9 @@ model settings, batching and execution limits. Before deployment, provide:
 - An already-running local API and shared delivery service, with the external
   proxy/outbox volumes named in [provider.yaml](deployments/localhost/provider.yaml).
   This repository does not provision those services.
-- `/home/ra/.local/share/nmr/credentials/dev-local/chefnmr2-fw-a/credential.json`
-  and `interpreter.key`, bound individually read-only into `/run/credentials`.
+- `/home/ra/.local/share/nmr/credentials/nmr.localhost/dev-local/chefnmr2-fw-a/credential.json`
+  and `interpreters/provider/openai-chat-completions.d/`, mounted read-only.
+  Ordered endpoint TOMLs and their sibling keys stay together in that directory.
   These are the canonical runtime copies; startup does not copy credentials.
   The API credential must match the configured provider identity.
 - `secrets/localhost/api-ca.pem`, the local API's public CA certificate.
@@ -166,14 +166,15 @@ the API overlay adds credentials and delivery sockets. Localhost also supplies
 its private CA and resolver configuration.
 
 Provision the local runtime files once, preserving the issuer originals. Keep
-their directories operator-owned with mode `0700`. The SDK requires regular
+their ancestor directories operator-owned with mode `0700`; each mounted
+endpoint directory belongs to the operator and runtime group with mode `0750`. The SDK requires regular
 secret files owned by the provider's effective UID, with mode `0400` or `0600`.
 On `fw`'s rootless `science` engine, container UID:GID `65532:65532` maps to host
 `165531:165531`; the local copies use mode `0400`. Re-measure that mapping with
 `linux-idmap` if the engine or user namespace changes. An operator-owned `0600`
 file does not satisfy the SDK's runtime ownership check merely because it is
 mounted read-only. Existing credential volumes are retained; the local provider
-no longer mounts its old volume. Production retains its existing volume mount.
+no longer mounts its old volume. Production uses the same direct-bind layout.
 
 An issuer backup and an installed runtime file serve different purposes. To
 rotate an API credential, issue a replacement with a new credential reference,

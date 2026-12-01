@@ -138,9 +138,5 @@ request_bytes = 65536
 response_bytes = 32768
 proxy_socket = "/run/interpreter/proxy.sock"
 
-[[interpreter.endpoints]]
-configuration_id = "production-primary"
-url = "https://api.openai.com/v1/chat/completions"
-model = "gpt-5.6-luna"
-reasoning_effort = "none"
-key_file = "/run/credentials/interpreter.key"
+[interpreter]
+directory = "/run/credentials/interpreters/provider/openai-chat-completions.d"
