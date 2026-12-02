@@ -2,6 +2,7 @@
 
 import argparse
 import asyncio
+from functools import partial
 from hashlib import sha256
 import logging
 import pathlib
@@ -20,10 +21,10 @@ from provider_core.shared_grants import SharedGrants
 from provider_core.validation.upstream.nmr.v1.hello import AnalysisOffering
 
 if __package__:
-    from .application import open_application, DISPLAY_NAME, CONSUMER_ID
+    from .application import open_application, DISPLAY_NAME, CONSUMER_ID, input_pre_start_delay_seconds
     from .interpreter import load_interpreter_settings
 else:
-    from application import open_application, DISPLAY_NAME, CONSUMER_ID
+    from application import open_application, DISPLAY_NAME, CONSUMER_ID, input_pre_start_delay_seconds
     from interpreter import load_interpreter_settings
 
 
@@ -91,6 +92,10 @@ async def serve(*, config: pathlib.Path, check_config: bool = False) -> None:
                     consumer_id=CONSUMER_ID,
                     generation=generation,
                     new_session=new_session,
+                    input_pre_start_delay_seconds=partial(
+                        input_pre_start_delay_seconds,
+                        interpreter_settings,
+                    ),
                 ),
             ),
             host_failure_policy=HostFailurePolicy.STOP,

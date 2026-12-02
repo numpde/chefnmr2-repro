@@ -57,6 +57,21 @@ def source_capacity(_deployment) -> None:
     return None
 
 
+def requires_interpreter(source: str) -> bool:
+    """Keep Chef's JSON-shaped versus prose route in one place."""
+    return not source.lstrip().startswith(("{", "["))
+
+
+def input_pre_start_delay_seconds(interpreter_settings, specification_bytes: bytes) -> float:
+    """Wait for prose interpreter capacity, while typed input bypasses it."""
+    source = specification_bytes.decode("utf-8")
+
+    if not requires_interpreter(source):
+        return 0.0
+
+    return min(service.retry_seconds for service in interpreter_settings.services)
+
+
 def open_application(deployment, *, clients, interpreter_settings):
     """Configure before admission; own model and batch scopes during service."""
     configured_provider = open_provider(deployment)
@@ -106,7 +121,7 @@ class Session:
             source = instructions.specification_text
 
             # Structured-looking input stays on the JSON path, even if malformed
-            if source.lstrip().startswith(("{", "[")):
+            if not requires_interpreter(source):
                 supplied = self.codec.decode(instructions.specification_bytes)
             else:
                 self.interpreter = self.new_interpreter()

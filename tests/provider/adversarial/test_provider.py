@@ -144,6 +144,10 @@ backoff_max_seconds = 2
                 interpreter_settings = SimpleNamespace(
                     new_interpreter=Mock(),
                     diagnostic_secrets=diagnostic_secrets,
+                    services=(
+                        SimpleNamespace(retry_seconds=4.0),
+                        SimpleNamespace(retry_seconds=1.5),
+                    ),
                 )
 
                 service = SimpleNamespace(serve=serve)
@@ -177,6 +181,15 @@ backoff_max_seconds = 2
                             self.assertIsNone(service_arguments["pre_start_delay_seconds"])
                             (offering,) = service_arguments["offerings"]
                             self.assertEqual(offering.consumer_id, "chefnmr2")
+                            delay = offering.input_pre_start_delay_seconds
+                            self.assertIsNotNone(delay)
+                            self.assertEqual(delay(b'{"formula":'), 0.0)
+                            self.assertEqual(delay(b"[invalid wrapper"), 0.0)
+                            self.assertEqual(delay(b'  {"formula":"CH4"}'), 0.0)
+                            self.assertEqual(delay("\u2003\tFind the molecular formula".encode()), 1.5)
+                            self.assertEqual(delay(b"17"), 1.5)
+                            interpreter_settings.services[1].retry_seconds = 0.0
+                            self.assertEqual(delay(b"Find the molecular formula"), 0.0)
                             session = offering.new_session()
 
                             self.assertIs(session.new_interpreter, interpreter_settings.new_interpreter)
@@ -250,6 +263,7 @@ class ProviderAdversarialTests(ProviderCase):
         outcome = await self.session.prepare(self.acknowledged, instructions, report_condition=self.condition)
 
         self.assertIsInstance(outcome, AnalysisFailure)
+        self.assertIs(FailureCode.INVALID_INPUT, outcome.code)
         self.new_interpreter.assert_not_called()
         self.provider.inference.assert_not_called()
 
