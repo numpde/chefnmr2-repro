@@ -163,23 +163,34 @@ class RetainedRunTests(unittest.TestCase):
         (repository / 'make').mkdir(parents=True)
         script = repository / 'make/work.py'
         shutil.copyfile(Path(work.__file__).resolve(), script)
-        binaries = repository / 'bin'
-        binaries.mkdir()
-        git = binaries / 'git'
-        git.write_text('#!/bin/sh\ntest "$1" = -C && test "$3" = rev-parse && test "$4" = HEAD || exit 71\nprintf "%s\\n" fixture-revision\n')
-        git.chmod(0o755)
-        environment = {'PATH': str(binaries) + os.pathsep + str(Path(sys.executable).parent) + os.pathsep + '/usr/bin:/bin'}
+        environment = {'PATH': str(Path(sys.executable).parent) + os.pathsep + '/usr/bin:/bin'}
         return repository, script, environment
+
+    def run_cli(self, script, environment, *arguments, check=True):
+        driver = r"""import runpy, sys
+from pathlib import Path
+from unittest.mock import patch
+assert sys.argv[1] == '--'
+script = sys.argv[2]
+sys.argv = [script, *sys.argv[3:]]
+def revision(command, **options):
+    assert command == ['git', '-C', str(Path(script).resolve().parents[1]), 'rev-parse', 'HEAD']
+    assert options == {'text': True}
+    return 'fixture-revision\n'
+with patch('subprocess.check_output', side_effect=revision):
+    runpy.run_path(script, run_name='__main__')
+"""
+        return subprocess.run([sys.executable, '-B', '-c', driver, '--', str(script), *arguments], capture_output=True, text=True, check=check, env=environment, timeout=3)
 
     def test_bash_binding_publishes_exact_iid_without_changing_stdout_contract(self):
         repository, script, environment = self.cli_repository()
-        begin = subprocess.run([sys.executable, '-B', str(script), 'begin', '--operation', 'build', '--profile', 'provider', '--engine', 'unix:///fixture.sock', '--output', 'images.json'], capture_output=True, text=True, check=True, env=environment)
+        begin = self.run_cli(script, environment, 'begin', '--operation', 'build', '--profile', 'provider', '--engine', 'unix:///fixture.sock', '--output', 'images.json')
         run = Path(begin.stdout.strip())
         (run / 'inputs/build').mkdir()
         receipt = run / 'inputs/build/image-id'
         identity = 'sha256:' + 'a' * 64
         receipt.write_text(identity + '\n')
-        result = subprocess.run([sys.executable, '-B', str(script), 'publish', str(run), '--image-id-file', str(receipt), '--tag', 'provider:inputs-original', '--tag', 'provider:local'], capture_output=True, text=True, check=True, env=environment)
+        result = self.run_cli(script, environment, 'publish', str(run), '--image-id-file', str(receipt), '--tag', 'provider:inputs-original', '--tag', 'provider:local')
         self.assertEqual(result.stdout, '')
         self.assertFalse(run.exists())
         completed = run.with_name(run.name.removesuffix('.in-progress'))
@@ -188,16 +199,16 @@ class RetainedRunTests(unittest.TestCase):
 
     def test_invalid_iid_stays_unfinished_until_existing_owner_confirms_failure(self):
         repository, script, environment = self.cli_repository()
-        begin = subprocess.run([sys.executable, '-B', str(script), 'begin', '--operation', 'build', '--profile', 'provider', '--engine', 'unix:///fixture.sock', '--output', 'images.json'], capture_output=True, text=True, check=True, env=environment)
+        begin = self.run_cli(script, environment, 'begin', '--operation', 'build', '--profile', 'provider', '--engine', 'unix:///fixture.sock', '--output', 'images.json')
         run = Path(begin.stdout.strip())
         receipt = run / 'inputs/image-id'
         receipt.write_text('invalid identity\n')
-        result = subprocess.run([sys.executable, '-B', str(script), 'publish', str(run), '--image-id-file', str(receipt), '--tag', 'provider:local'], capture_output=True, text=True, env=environment)
+        result = self.run_cli(script, environment, 'publish', str(run), '--image-id-file', str(receipt), '--tag', 'provider:local', check=False)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn('must contain one image ID', result.stderr)
         self.assertTrue(run.exists())
         self.assertEqual(recent_profiles(repository), [])
-        result = subprocess.run([sys.executable, '-B', str(script), 'fail', str(run), '--exit-status', '23'], capture_output=True, text=True, check=True, env=environment)
+        result = self.run_cli(script, environment, 'fail', str(run), '--exit-status', '23')
         self.assertEqual(result.stdout, '')
         failed = run.with_name(run.name.removesuffix('.in-progress') + '.failed')
         record = read_record(failed / 'images.json')
@@ -237,7 +248,7 @@ class RetainedRunTests(unittest.TestCase):
         _repository, script, environment = self.cli_repository()
         for kind in ('record', 'iid'):
             with self.subTest(kind=kind):
-                begin = subprocess.run([sys.executable, '-B', str(script), 'begin', '--operation', 'build', '--profile', 'provider', '--engine', 'unix:///fixture.sock', '--output', 'images.json'], capture_output=True, text=True, check=True, env=environment, timeout=3)
+                begin = self.run_cli(script, environment, 'begin', '--operation', 'build', '--profile', 'provider', '--engine', 'unix:///fixture.sock', '--output', 'images.json')
                 run = Path(begin.stdout.strip())
                 if kind == 'record':
                     path = run / 'inputs/request.json'
@@ -249,6 +260,6 @@ class RetainedRunTests(unittest.TestCase):
                     arguments = ['publish', str(run), '--image-id-file', str(path), '--tag', 'provider:local']
                     expected = 'bounded operator-owned IID receipt'
                 os.mkfifo(path, 0o600)
-                result = subprocess.run([sys.executable, '-B', str(script), *arguments], capture_output=True, text=True, env=environment, timeout=3)
+                result = self.run_cli(script, environment, *arguments, check=False)
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn(expected, result.stderr)
