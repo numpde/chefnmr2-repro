@@ -204,7 +204,9 @@ untouched. Rebuild the provider image when changing its application declaration.
 On 2026-12-02, the localhost CPU images were built and started on fw's rootless
 `science` engine, and the API accepted the provider's signed Hello. The provider's
 credential mounts are read-only; workers receive no credentials or GPU grants.
-Automated tests and new scientific Jobs remain deferred.
+The operator, provider and binding suites and the isolated real CPU model/SDK
+checks passed. No live API Jobs were submitted; ProArt runtime qualification
+remains open.
 
 The selected provider image also admits its actual API credential, ordered
 interpreter keys and static SDK settings before shutdown. This does not enter
