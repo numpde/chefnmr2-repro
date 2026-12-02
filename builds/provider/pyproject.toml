@@ -5,7 +5,7 @@ requires-python = "==3.14.10"
 dependencies = [
     "anyio==4.15.1",
     "pycparser==3.11",
-    "provider-core[api]==0.12.5",
+    "provider-core[api]==0.12.6",
     "nmr-diagnostics==0.1.1",
 ]
 
@@ -13,5 +13,5 @@ dependencies = [
 index = "https://pypi.org/simple"
 
 [tool.wheelhouse.sources]
-provider-core = {page = "https://raw.githubusercontent.com/numpde/nmr-provider-tools/8b797a55122482f46b091495ed33aa52517df787/simple/provider-core.html"}
+provider-core = {page = "https://raw.githubusercontent.com/numpde/nmr-provider-tools/cde7efd3b10380fdd642cb4cbd1fe3ede03273b9/simple/provider-core.html"}
 nmr-diagnostics = {page = "https://raw.githubusercontent.com/numpde/nmr-provider-tools/874d4448df97ed47ae5a86864eb088948709628f/simple/nmr-diagnostics.html"}
