@@ -13,7 +13,7 @@ from unittest.mock import patch
 
 import work
 
-from work import allocate_run, clean_runs, install_timer, publish_images, read_record, recent_profiles, retained_run, timer_units, write_record
+from work import allocate_run, clean_runs, complete_run, install_timer, latest_output, publish_images, read_record, recent_profiles, retained_run, timer_units, write_record
 
 
 class RetainedRunTests(unittest.TestCase):
@@ -62,6 +62,9 @@ class RetainedRunTests(unittest.TestCase):
         slow = slow.with_name(slow.name.removesuffix('.in-progress'))
         self.assertLess(slow.name, fast.name)
         self.assertEqual(recent_profiles(self.root), ['provider', 'worker-cpu'])
+        path, facts = latest_output(self.root, 'build', 'unix:///fixture.sock', 'provider')
+        self.assertEqual(path, slow / 'images.json')
+        self.assertEqual(facts['images'][0]['id'], 'sha256:slow')
         clean_runs(self.root, now=self.now + timedelta(days=31))
         self.assertTrue(slow.exists())
         self.assertTrue(worker.exists())
@@ -167,25 +170,13 @@ class RetainedRunTests(unittest.TestCase):
         return repository, script, environment
 
     def run_cli(self, script, environment, *arguments, check=True):
-        driver = r"""import runpy, sys
-from pathlib import Path
-from unittest.mock import patch
-assert sys.argv[1] == '--'
-script = sys.argv[2]
-sys.argv = [script, *sys.argv[3:]]
-def revision(command, **options):
-    assert command == ['git', '-C', str(Path(script).resolve().parents[1]), 'rev-parse', 'HEAD']
-    assert options == {'text': True}
-    return 'fixture-revision\n'
-with patch('subprocess.check_output', side_effect=revision):
-    runpy.run_path(script, run_name='__main__')
-"""
-        return subprocess.run([sys.executable, '-B', '-c', driver, '--', str(script), *arguments], capture_output=True, text=True, check=check, env=environment, timeout=3)
+        return subprocess.run([sys.executable, '-B', str(script), *arguments], capture_output=True, text=True, check=check, env=environment, timeout=3)
 
     def test_bash_binding_publishes_exact_iid_without_changing_stdout_contract(self):
         repository, script, environment = self.cli_repository()
-        begin = self.run_cli(script, environment, 'begin', '--operation', 'build', '--profile', 'provider', '--engine', 'unix:///fixture.sock', '--output', 'images.json')
+        begin = self.run_cli(script, environment, 'begin', '--operation', 'build', '--profile', 'provider', '--engine', 'unix:///fixture.sock', '--output', 'images.json', '--revision', 'a' * 40)
         run = Path(begin.stdout.strip())
+        self.assertEqual(read_record(run / 'inputs/request.json')['revision'], 'a' * 40)
         (run / 'inputs/build').mkdir()
         receipt = run / 'inputs/build/image-id'
         identity = 'sha256:' + 'a' * 64
@@ -196,10 +187,35 @@ with patch('subprocess.check_output', side_effect=revision):
         completed = run.with_name(run.name.removesuffix('.in-progress'))
         self.assertEqual(read_record(completed / 'images.json')['images'], [{'id': identity, 'tag': 'provider:inputs-original'}, {'id': identity, 'tag': 'provider:local'}])
         self.assertEqual(recent_profiles(repository), ['provider'])
+        result = self.run_cli(script, environment, 'output', '--operation', 'build', '--profile', 'provider', '--engine', 'unix:///fixture.sock')
+        self.assertEqual(result.stdout, str(completed / 'images.json') + '\n')
+
+    def test_output_selection_never_borrows_another_scope_or_unfinished_run(self):
+        self.publish()
+        for operation, engine, profile in (('prepare', 'unix:///fixture.sock', 'provider'), ('build', 'unix:///other.sock', 'provider'), ('build', 'unix:///fixture.sock', 'worker-cpu')):
+            with self.subTest(operation=operation, engine=engine, profile=profile):
+                with self.assertRaisesRegex(FileNotFoundError, 'no successful retained run'):
+                    latest_output(self.root, operation, engine, profile)
+        request = {'profile': 'worker-cpu', 'engine': 'unix:///fixture.sock', 'dependencies': []}
+        run = allocate_run(self.root, 'build', request, 'images.json')
+        with self.assertRaises(FileNotFoundError):
+            latest_output(self.root, 'build', request['engine'], request['profile'])
+        complete_run(self.root, run, {'exit_status': 23}, 'failure')
+        with self.assertRaises(FileNotFoundError):
+            latest_output(self.root, 'build', request['engine'], request['profile'])
+
+    def test_bash_begin_requires_the_owners_captured_revision_before_effects(self):
+        repository, script, environment = self.cli_repository()
+        arguments = ['begin', '--operation', 'build', '--profile', 'provider', '--engine', 'unix:///fixture.sock', '--output', 'images.json']
+        for revision in ([], ['--revision', 'not-a-commit']):
+            result = self.run_cli(script, environment, *arguments, *revision, check=False)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn('revision', result.stderr)
+            self.assertFalse((repository / 'tmp').exists())
 
     def test_invalid_iid_stays_unfinished_until_existing_owner_confirms_failure(self):
         repository, script, environment = self.cli_repository()
-        begin = self.run_cli(script, environment, 'begin', '--operation', 'build', '--profile', 'provider', '--engine', 'unix:///fixture.sock', '--output', 'images.json')
+        begin = self.run_cli(script, environment, 'begin', '--operation', 'build', '--profile', 'provider', '--engine', 'unix:///fixture.sock', '--output', 'images.json', '--revision', 'a' * 40)
         run = Path(begin.stdout.strip())
         receipt = run / 'inputs/image-id'
         receipt.write_text('invalid identity\n')
@@ -228,7 +244,7 @@ with patch('subprocess.check_output', side_effect=revision):
         request = {'profile': 'provider', 'engine': 'unix:///fixture.sock', 'dependencies': []}
         run = allocate_run(self.root, 'build', request, 'images.json')
         receipt = run / 'inputs/image-id'
-        for raw in (' sha256:' + 'a' * 64, 'sha256:' + 'a' * 64 + '\n\n', 'sha256:' + 'a' * 64 + '\t'):
+        for raw in (' sha256:' + 'a' * 64, 'sha256:' + 'a' * 64 + '\n\n', 'sha256:' + 'a' * 64 + '\t', 'sha256:' + 'a' * 64 + '\r\n'):
             with self.subTest(raw=raw):
                 receipt.write_text(raw)
                 with self.assertRaisesRegex(ValueError, 'one image ID'):
@@ -248,7 +264,7 @@ with patch('subprocess.check_output', side_effect=revision):
         _repository, script, environment = self.cli_repository()
         for kind in ('record', 'iid'):
             with self.subTest(kind=kind):
-                begin = self.run_cli(script, environment, 'begin', '--operation', 'build', '--profile', 'provider', '--engine', 'unix:///fixture.sock', '--output', 'images.json')
+                begin = self.run_cli(script, environment, 'begin', '--operation', 'build', '--profile', 'provider', '--engine', 'unix:///fixture.sock', '--output', 'images.json', '--revision', 'a' * 40)
                 run = Path(begin.stdout.strip())
                 if kind == 'record':
                     path = run / 'inputs/request.json'
@@ -263,3 +279,15 @@ with patch('subprocess.check_output', side_effect=revision):
                 result = self.run_cli(script, environment, *arguments, check=False)
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn(expected, result.stderr)
+
+    def test_terminal_timestamp_cannot_be_reallocated_before_effects(self):
+        for outcome in ('success', 'failure'):
+            with self.subTest(outcome=outcome):
+                root = self.root / outcome
+                root.mkdir()
+                request = {'profile': 'provider', 'engine': 'unix:///fixture.sock', 'dependencies': []}
+                run = allocate_run(root, 'build', request, 'images.json')
+                complete_run(root, run, {'images': []}, outcome)
+                with self.assertRaisesRegex(FileExistsError, 'already allocated'):
+                    allocate_run(root, 'build', request, 'images.json')
+                self.assertFalse(run.exists())

@@ -58,6 +58,10 @@ def allocate_run(root, operation, request, output):
         raise ValueError('Cannot begin a run: select a hyphenated operation name and a local JSON output filename')
     with run_lock(root) as parent:
         name = datetime.now(UTC).strftime('%Y%m%d-%H%M%S-%f_') + operation
+        for suffix in ('', '.in-progress', '.failed'):
+            existing = parent / (name + suffix)
+            if existing.exists() or existing.is_symlink():
+                raise FileExistsError(f'Cannot begin run {name}: that timestamp is already allocated')
         directory = parent / (name + '.in-progress')
         directory.mkdir(mode=0o755)
         (directory / 'inputs').mkdir(mode=0o755)
@@ -99,6 +103,19 @@ def retained_run(root, operation, request, output):
     complete_run(root, directory, read_record(directory / output), 'success')
 
 
+def read_image_id(receipt):
+    """Admit one exact builder IID for publication and image-retirement protection."""
+    descriptor = os.open(receipt, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    with os.fdopen(descriptor, 'rb') as stream:
+        metadata = os.fstat(stream.fileno())
+        if not stat.S_ISREG(metadata.st_mode) or metadata.st_uid != os.getuid() or metadata.st_size > 80:
+            raise ValueError(f'Cannot read image ID: {receipt} must be a bounded operator-owned IID receipt')
+        raw = stream.read(81)
+    if re.fullmatch(rb'sha256:[0-9a-f]{64}\n?', raw) is None:
+        raise ValueError(f'Cannot read image ID: {receipt} must contain one image ID with at most one terminating newline')
+    return raw.removesuffix(b'\n').decode('ascii')
+
+
 def publish_images(root, directory, receipt, tags):
     """Record the builder's IID receipt and original tags, never mutable tag lookup."""
     request = read_record(directory / 'inputs/request.json')
@@ -106,15 +123,9 @@ def publish_images(root, directory, receipt, tags):
         raise ValueError('Cannot publish image run: select a build run declaring images.json')
     if not receipt.resolve(strict=True).is_relative_to(directory / 'inputs'):
         raise ValueError(f'Cannot publish image run: its IID receipt must belong to {directory / "inputs"}')
-    descriptor = os.open(receipt, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
-    with os.fdopen(descriptor, encoding='ascii') as stream:
-        metadata = os.fstat(stream.fileno())
-        if not stat.S_ISREG(metadata.st_mode) or metadata.st_uid != os.getuid() or metadata.st_size > 80:
-            raise ValueError(f'Cannot publish image run: {receipt} must be a bounded operator-owned IID receipt')
-        raw = stream.read(81)
-    if re.fullmatch(r'sha256:[0-9a-f]{64}\n?', raw) is None or not tags:
-        raise ValueError(f'Cannot publish image run: {receipt} must contain one image ID and original tags must be supplied')
-    identity = raw.removesuffix('\n')
+    if not tags:
+        raise ValueError('Cannot publish image run without its original tags')
+    identity = read_image_id(receipt)
     complete_run(root, directory, {'images': [{'id': identity, 'tag': tag} for tag in tags]}, 'success')
 
 
@@ -180,6 +191,19 @@ def recent_profiles(root):
             if request['profile'] not in profiles:
                 profiles.append(request['profile'])
         return profiles
+
+
+def latest_output(root, operation, engine, profile):
+    """Read the newest completed output in one scope while cleanup is excluded."""
+    with run_lock(root) as parent:
+        entries, _protected = run_snapshot(parent)
+        candidates = [entry for entry in entries.values()
+                      if entry[2] is not None and entry[2]['outcome'] == 'success'
+                      and (entry[1]['operation'], entry[1]['engine'], entry[1]['profile']) == (operation, engine, profile)]
+        if not candidates:
+            raise FileNotFoundError(f'Cannot select {operation} output for {profile} on {engine}: no successful retained run exists')
+        directory, request, facts, _completed = max(candidates, key=lambda entry: (entry[3], entry[0].name))
+        return directory / request['output'], facts
 
 
 def clean_runs(root, *, now=None):
@@ -289,6 +313,11 @@ if __name__ == '__main__':
     begin.add_argument('--profile', required=True)
     begin.add_argument('--engine', required=True)
     begin.add_argument('--output', required=True)
+    begin.add_argument('--revision', required=True)
+    output = commands.add_parser('output')
+    output.add_argument('--operation', required=True)
+    output.add_argument('--engine', required=True)
+    output.add_argument('--profile', required=True)
     publish = commands.add_parser('publish')
     publish.add_argument('directory', type=Path)
     publish.add_argument('--image-id-file', type=Path, required=True)
@@ -307,9 +336,13 @@ if __name__ == '__main__':
     elif action == 'timer-install':
         install_timer(root)
     elif action == 'begin':
-        revision = subprocess.check_output(['git', '-C', str(root), 'rev-parse', 'HEAD'], text=True).strip()
-        request = {'profile': args.profile, 'engine': args.engine, 'revision': revision, 'dependencies': []}
+        if re.fullmatch(r'[0-9a-f]{40}', args.revision) is None:
+            raise ValueError('Cannot begin a run: revision must be the owner\'s captured 40-digit Git commit ID')
+        request = {'profile': args.profile, 'engine': args.engine, 'revision': args.revision, 'dependencies': []}
         print(allocate_run(root, args.operation, request, args.output))
+    elif action == 'output':
+        path, _facts = latest_output(root, args.operation, args.engine, args.profile)
+        print(path)
     elif action == 'publish':
         publish_images(root, args.directory, args.image_id_file, args.tag)
     else:
