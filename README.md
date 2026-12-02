@@ -298,11 +298,11 @@ owns operation records, output suggestions and bounded cleanup. `make tmp/clean`
 and the existing daily timer use that archive directly. Model tests and manual
 runs remove their isolated Compose projects when they finish.
 
-Host archive 0.12.4 also owns checkpoint download orchestration, the captured
+The selected host archive also owns checkpoint download orchestration, the captured
 worker-grant projection and the acquisition CLI. `make weights/download` and
 dependency acquisition call those released helpers directly. The local copies
-are removed; runtime SDK wheel pins and running providers are unchanged by this
-host-only update.
+are removed. Host-source updates and runtime SDK wheel upgrades use separate
+release pins; changing the host pin does not update running providers.
 
 For dependency changes, edit `builds/<profile>/pyproject.toml`, then run
 `make lock` with explicit `PROFILE`, `WHEELHOUSE`, `DOCKER_CONTEXT` and `PROXY_URL`.
