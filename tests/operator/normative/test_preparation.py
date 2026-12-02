@@ -114,6 +114,28 @@ class PreparationTests(unittest.TestCase):
         patcher.start()
         self.addCleanup(patcher.stop)
 
+    def test_acquisition_mounts_released_artifact_owner_with_captured_declaration(self):
+        build = Builder(self.pool)
+
+        with (
+            patch.object(build, 'acquisition_command', create=True, return_value=['owned-acquisition']) as acquisition,
+            patch.object(build, 'run', side_effect=lambda command, **options: SimpleNamespace(stdout='a' * 40 if command[0] == 'git' else '{}')),
+        ):
+            prepare_antlr.acquire(build, self.tool, self.checksum)
+
+        run, = self.root.joinpath('tmp').glob('*_antlr-acquire')
+        active = run.with_name(run.name + '.in-progress')
+        acquisition.assert_any_call(
+            'pinned-test-image',
+            [(self.pool, '/pool'),
+             (active / 'inputs/source.json', '/source.json'),
+             (self.root / 'make/bootstrap/acquisition/acquisition_tool/adapters/public_release.py', '/public_release.py')],
+            ['-B', '/public_release.py', '--declaration', '/source.json', '--pool', '/pool'],
+            writable_pool=True,
+        )
+        self.assertEqual((self.root / 'builds/antlr/source.json').read_bytes(), (run / 'inputs/source.json').read_bytes())
+        self.assertEqual(self.tool.read_bytes(), (run / 'inputs/wheelhouse.pyz').read_bytes())
+
     def test_repeat_reuses_one_verified_result(self):
         build = Builder(self.pool)
         first = prepare_antlr.prepare(build, self.tool, self.checksum)

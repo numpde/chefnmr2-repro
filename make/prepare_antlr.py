@@ -37,12 +37,14 @@ def acquire(build, tool, tool_sha256):
                 [
                     (build.pool, '/pool'),
                     (stage / 'source.json', '/source.json'),
-                    (ROOT / 'make/fetch_artifact.py', '/fetch_artifact.py'),
+                    (ROOT / 'make/bootstrap/acquisition/acquisition_tool/adapters/public_release.py', '/public_release.py'),
                 ],
                 [
                     '-B',  # Keep bytecode out of the captured source mounts.
-                    '/fetch_artifact.py',  # Use the shared exact artifact fetch owner.
+                    '/public_release.py',  # Execute the verified shared artifact owner.
+                    '--declaration',
                     '/source.json',  # Read the source archive URL, name and digest.
+                    '--pool',
                     '/pool',  # Publish verified archive bytes in the shared pool.
                 ],
                 writable_pool=True,
