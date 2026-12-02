@@ -2,15 +2,18 @@
 
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+import os
 import shutil
 import shlex
 import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
 
+import work
 
-from work import clean_runs, install_timer, read_record, recent_profiles, retained_run, timer_units, write_record
+from work import allocate_run, clean_runs, install_timer, publish_images, read_record, recent_profiles, retained_run, timer_units, write_record
 
 
 class RetainedRunTests(unittest.TestCase):
@@ -114,14 +117,14 @@ class RetainedRunTests(unittest.TestCase):
         self.publish('not-an-allowed-profile')
         make = self.root / 'make'
         make.mkdir()
-        source = Path(__file__).resolve().parents[3] / 'make'
+        source = Path(work.__file__).resolve().parent
         for name in ('operator.sh', 'work.py'):
             shutil.copyfile(source / name, make / name)
         result = subprocess.run(
             ['script', '--quiet', '--return', '--command',
              shlex.join(['bash', '-eu', '-c', 'source "$1"; choose PROFILE "provider worker-cpu worker-cuda" > "$2"', 'bash', str(make / 'operator.sh'), str(self.root / 'selected')]), '/dev/null'],
             input='1\n', text=True, capture_output=True,
-            env={'PATH': '/usr/bin:/bin', 'REPRO_EXPLICIT_INPUTS': ''}, timeout=10,
+            env={'PATH': str(Path(sys.executable).parent) + os.pathsep + '/usr/bin:/bin', 'REPRO_EXPLICIT_INPUTS': ''}, timeout=10,
         )
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual((self.root / 'selected').read_text().strip(), 'worker-cpu')
@@ -154,3 +157,98 @@ class RetainedRunTests(unittest.TestCase):
         unusual = self.root / 'repo $literal%"\\path'
         service = next(value for name, value in timer_units(unusual).items() if name.endswith('.service'))
         self.assertIn('$$literal%%\\"\\\\path', service)
+
+    def cli_repository(self):
+        repository = self.root / 'consumer'
+        (repository / 'make').mkdir(parents=True)
+        script = repository / 'make/work.py'
+        shutil.copyfile(Path(work.__file__).resolve(), script)
+        binaries = repository / 'bin'
+        binaries.mkdir()
+        git = binaries / 'git'
+        git.write_text('#!/bin/sh\ntest "$1" = -C && test "$3" = rev-parse && test "$4" = HEAD || exit 71\nprintf "%s\\n" fixture-revision\n')
+        git.chmod(0o755)
+        environment = {'PATH': str(binaries) + os.pathsep + str(Path(sys.executable).parent) + os.pathsep + '/usr/bin:/bin'}
+        return repository, script, environment
+
+    def test_bash_binding_publishes_exact_iid_without_changing_stdout_contract(self):
+        repository, script, environment = self.cli_repository()
+        begin = subprocess.run([sys.executable, '-B', str(script), 'begin', '--operation', 'build', '--profile', 'provider', '--engine', 'unix:///fixture.sock', '--output', 'images.json'], capture_output=True, text=True, check=True, env=environment)
+        run = Path(begin.stdout.strip())
+        (run / 'inputs/build').mkdir()
+        receipt = run / 'inputs/build/image-id'
+        identity = 'sha256:' + 'a' * 64
+        receipt.write_text(identity + '\n')
+        result = subprocess.run([sys.executable, '-B', str(script), 'publish', str(run), '--image-id-file', str(receipt), '--tag', 'provider:inputs-original', '--tag', 'provider:local'], capture_output=True, text=True, check=True, env=environment)
+        self.assertEqual(result.stdout, '')
+        self.assertFalse(run.exists())
+        completed = run.with_name(run.name.removesuffix('.in-progress'))
+        self.assertEqual(read_record(completed / 'images.json')['images'], [{'id': identity, 'tag': 'provider:inputs-original'}, {'id': identity, 'tag': 'provider:local'}])
+        self.assertEqual(recent_profiles(repository), ['provider'])
+
+    def test_invalid_iid_stays_unfinished_until_existing_owner_confirms_failure(self):
+        repository, script, environment = self.cli_repository()
+        begin = subprocess.run([sys.executable, '-B', str(script), 'begin', '--operation', 'build', '--profile', 'provider', '--engine', 'unix:///fixture.sock', '--output', 'images.json'], capture_output=True, text=True, check=True, env=environment)
+        run = Path(begin.stdout.strip())
+        receipt = run / 'inputs/image-id'
+        receipt.write_text('invalid identity\n')
+        result = subprocess.run([sys.executable, '-B', str(script), 'publish', str(run), '--image-id-file', str(receipt), '--tag', 'provider:local'], capture_output=True, text=True, env=environment)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('must contain one image ID', result.stderr)
+        self.assertTrue(run.exists())
+        self.assertEqual(recent_profiles(repository), [])
+        result = subprocess.run([sys.executable, '-B', str(script), 'fail', str(run), '--exit-status', '23'], capture_output=True, text=True, check=True, env=environment)
+        self.assertEqual(result.stdout, '')
+        failed = run.with_name(run.name.removesuffix('.in-progress') + '.failed')
+        record = read_record(failed / 'images.json')
+        self.assertEqual((record['outcome'], record['exit_status']), ('failure', 23))
+
+    def test_another_operations_iid_cannot_be_claimed_as_this_output(self):
+        request = {'profile': 'provider', 'engine': 'unix:///fixture.sock', 'dependencies': []}
+        run = allocate_run(self.root, 'build', request, 'images.json')
+        foreign = self.root / 'other-image-id'
+        foreign.write_text('sha256:' + 'a' * 64)
+        with self.assertRaisesRegex(ValueError, 'must belong to'):
+            publish_images(self.root, run, foreign, ['provider:local'])
+        self.assertTrue(run.exists())
+        self.assertEqual(recent_profiles(self.root), [])
+
+    def test_iid_whitespace_is_not_silently_normalized(self):
+        request = {'profile': 'provider', 'engine': 'unix:///fixture.sock', 'dependencies': []}
+        run = allocate_run(self.root, 'build', request, 'images.json')
+        receipt = run / 'inputs/image-id'
+        for raw in (' sha256:' + 'a' * 64, 'sha256:' + 'a' * 64 + '\n\n', 'sha256:' + 'a' * 64 + '\t'):
+            with self.subTest(raw=raw):
+                receipt.write_text(raw)
+                with self.assertRaisesRegex(ValueError, 'one image ID'):
+                    publish_images(self.root, run, receipt, ['provider:local'])
+        self.assertTrue(run.exists())
+
+    def test_image_publication_cannot_replace_another_operation_output(self):
+        request = {'profile': 'provider', 'engine': 'unix:///fixture.sock', 'dependencies': []}
+        run = allocate_run(self.root, 'lock', request, 'lock.json')
+        receipt = run / 'inputs/image-id'
+        receipt.write_text('sha256:' + 'a' * 64)
+        with self.assertRaisesRegex(ValueError, 'build run declaring images.json'):
+            publish_images(self.root, run, receipt, ['provider:local'])
+        self.assertTrue(run.exists())
+
+    def test_fifo_records_and_iid_receipts_are_refused_without_blocking(self):
+        _repository, script, environment = self.cli_repository()
+        for kind in ('record', 'iid'):
+            with self.subTest(kind=kind):
+                begin = subprocess.run([sys.executable, '-B', str(script), 'begin', '--operation', 'build', '--profile', 'provider', '--engine', 'unix:///fixture.sock', '--output', 'images.json'], capture_output=True, text=True, check=True, env=environment, timeout=3)
+                run = Path(begin.stdout.strip())
+                if kind == 'record':
+                    path = run / 'inputs/request.json'
+                    path.unlink()
+                    arguments = ['profiles']
+                    expected = 'bounded operator-owned regular file'
+                else:
+                    path = run / 'inputs/image-id'
+                    arguments = ['publish', str(run), '--image-id-file', str(path), '--tag', 'provider:local']
+                    expected = 'bounded operator-owned IID receipt'
+                os.mkfifo(path, 0o600)
+                result = subprocess.run([sys.executable, '-B', str(script), *arguments], capture_output=True, text=True, env=environment, timeout=3)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(expected, result.stderr)
