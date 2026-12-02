@@ -8,8 +8,8 @@ from pathlib import Path
 import shutil
 import subprocess
 
-from build import Build, ROOT, digest
-from work import NoRetainedOutput, checkout_image_lease, latest_output, read_record, run_lock, write_record
+from make.build import Build, ROOT, digest
+from make.bootstrap.acquisition.tools.work import NoRetainedOutput, checkout_image_lease, latest_output, read_record, run_lock, write_record
 
 log = logging.getLogger(__name__)
 

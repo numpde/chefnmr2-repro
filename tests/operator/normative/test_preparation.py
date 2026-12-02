@@ -9,8 +9,8 @@ import unittest
 from unittest.mock import Mock, patch
 
 from operator_fixtures import OperatorFixture, ROOT
-import prepare_antlr
-from work import clean_runs, read_record
+from make import prepare_antlr
+from make.bootstrap.acquisition.tools.work import clean_runs, read_record
 from datetime import UTC, datetime, timedelta
 
 
@@ -110,7 +110,7 @@ class PreparationTests(unittest.TestCase):
 
         self.root_patch.start()
         self.addCleanup(self.root_patch.stop)
-        patcher = patch('build.ROOT', self.root)
+        patcher = patch('make.build.ROOT', self.root)
         patcher.start()
         self.addCleanup(patcher.stop)
 
@@ -244,7 +244,7 @@ class PreparationMakefileTests(OperatorFixture):
         for action in ('acquire', 'prepare'):
             with self.subTest(action=action):
                 inputs = ['WHEELHOUSE=' + pool, 'DOCKER_CONTEXT=science']
-                expected = ['-B', str(ROOT / 'make/prepare_antlr.py'), action, '--host', 'unix:///tmp/fake-docker.sock', '--pool', pool]
+                expected = ['-B', '-m', 'make.prepare_antlr', action, '--host', 'unix:///tmp/fake-docker.sock', '--pool', pool]
 
                 if action == 'acquire':
                     inputs.append('PROXY_URL=none')

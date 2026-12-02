@@ -38,9 +38,8 @@ RootlessKit's detached network namespace. Failed proxy connections do not fall
 back to direct access. Pass Make inputs explicitly as below; omitted inputs
 prompt on a terminal, and environment variables alone do not select them.
 Docker contexts, build profiles and deployments are shown as numbered choices.
-Interactive wheelhouse and proxy prompts also offer the five most recent values
-from `tmp/inputs/`; type a number or a new value. This is local, disposable history,
-not a default. Proxy URLs with userinfo, queries or fragments are not saved.
+Interactive wheelhouse prompts suggest caches from the five most recent successful
+operation outputs; type a number or a new path. Proxy URLs are never retained.
 Build profiles with the most recently completed successful builds appear first;
 the configured profile list remains authoritative.
 
@@ -277,7 +276,7 @@ cleanup allowances. Unconfirmed retirement is reported, not treated as success.
 | Location | Contents and lifetime |
 | --- | --- |
 | `$WHEELHOUSE` | Persistent wheels, source archives and independently pinned Wheelhouse; reusable across checkouts and profiles |
-| `tmp/{build,lock,prepare,antlr}/run-*/` | Captured declarations, selected wheels and resolver scratch; removed on scope exit, including exceptions; abrupt termination can leave residue |
+| `tmp/YYYYMMDD-HHMMSS-microseconds_operation[.in-progress\|.failed]/` | Captured inputs, private logs and actual outputs; unfinished, selected and dependency-linked runs stay protected; other inputs expire after 7 days and complete runs after 30 days |
 | Docker/BuildKit storage | Selected wheel contexts and cached layers; managed by Docker's cache lifecycle |
 | Final images | Installed packages; dependency archives are mounted during installation, not copied into the final image |
 | `chefnmr2-weights_checkpoints` volume | Persistent checkpoints and preparation receipts |
@@ -294,8 +293,10 @@ its published wheel.
 Locking, image builds and ANTLR preparation require a local rootless Docker
 engine so writable operation scratch retains the checkout owner's identity.
 
-`make/work.py` removes build and resolver scratch on scope exit. Model tests and
-manual runs remove their isolated Compose projects when they finish.
+The verified host archive selected by [make/bootstrap/release.json](make/bootstrap/release.json)
+owns operation records, output suggestions and bounded cleanup. `make tmp/clean`
+and the existing daily timer use that archive directly. Model tests and manual
+runs remove their isolated Compose projects when they finish.
 
 For dependency changes, edit `builds/<profile>/pyproject.toml`, then run
 `make lock` with explicit `PROFILE`, `WHEELHOUSE`, `DOCKER_CONTEXT` and `PROXY_URL`.
