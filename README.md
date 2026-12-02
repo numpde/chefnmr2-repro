@@ -200,13 +200,23 @@ make status DEPLOYMENT=localhost DOCKER_CONTEXT="$CONTEXT"
 stopping any service, it checks source-storage capacity in the selected images.
 Chef explicitly declares that it stages no uploaded source files, so only its
 provider image is probed. A failed preflight leaves the existing provider
-untouched. Rebuild the provider image when changing its application declaration.
+untouched. Rebuild the provider image when changing its application declaration. The new
+configuration-admission CLI requires that explicit rebuild; this source change
+has not run tests, built images or started services.
 
-After preflight, startup stops an existing provider with its configured signal
-and grace period, requires exit code zero, then lets Compose start or replace
-services. Startup never
-builds or pulls and does not rerun tests. A startup failure returns an error;
-there is no automatic rollback. Inspect service state and logs before retrying:
+The selected provider image also admits its actual API credential, ordered
+interpreter keys and static SDK settings before shutdown. This does not enter
+application resources or load a model; resource and model startup can still fail.
+Builds share a checkout image lease; `up` and `down` hold it exclusively. Existing
+containers must match this checkout and project before either action changes them.
+
+After preflight, startup sends SIGTERM to the exact incumbent and waits without
+forcing it. It requires exit code zero before Compose can replace workers.
+`make down DEPLOYMENT=localhost DOCKER_CONTEXT="$CONTEXT"` uses the same retirement
+gate, stops the selected graph and preserves named volumes. Unconfirmed SDK
+retirement leaves the workers intact; unresolved work can keep the command waiting.
+Startup never builds or pulls and does not rerun tests. A startup failure returns
+its actual state; there is no automatic rollback. Inspect service state and logs before retrying:
 
 ```bash
 make status DEPLOYMENT=localhost DOCKER_CONTEXT="$CONTEXT" &&
