@@ -24,6 +24,7 @@ from provider_core.process_call import ProcessCall
 from provider_core.scientific import HostedContribution
 from provider_core.scientific_call import ErrorPolicy
 from provider_core.transport import HttpResponse
+from provider_core.validation.upstream.nmr.v1.hello import AnalysisOffering
 import application as application_module
 import provider as provider_module
 from application import Session, ElucidationReport, FailureCode
@@ -35,9 +36,13 @@ from provider_fixtures import ProviderCase
 
 
 class ProviderLifetimeTests(unittest.IsolatedAsyncioTestCase):
-    async def test_hello_failure_retires_the_exchange_and_escapes_unchanged(self):
+    async def test_refused_hello_failure_retires_exchange_and_escapes_unchanged(self):
         failure = ApiFailure("hello", "fixture publication refused")
-        api = SimpleNamespace(publish_hello=AsyncMock(side_effect=failure), retire=AsyncMock())
+        api = SimpleNamespace(
+            publish_hello=AsyncMock(side_effect=failure),
+            retire=AsyncMock(),
+            can_refresh_hello=Mock(return_value=False),
+        )
         publisher = HelloPublisher(
             api,
             provider_ref="provider:fixture",
@@ -45,15 +50,69 @@ class ProviderLifetimeTests(unittest.IsolatedAsyncioTestCase):
             description="fixture",
             offerings=lambda: (),
             stopping=asyncio.Event(),
-            retry_policy=provider_main.new_hello_retry_policy(api),
+            retry_policy=provider_main.new_hello_retry_policy(api, retry_seconds=30),
         )
 
         with self.assertRaises(ApiFailure) as caught:
             await publisher.refresh()
 
         self.assertIs(caught.exception, failure)
+        api.can_refresh_hello.assert_called_once_with(failure)
         api.publish_hello.assert_awaited_once()
         api.retire.assert_awaited_once_with(owner=publisher)
+
+    async def test_authorized_hello_retry_uses_same_api_and_current_snapshot(self):
+        failure = ApiFailure("hello", "fixture transient timeout")
+        first = AnalysisOffering("first", "First offering")
+        replacement = AnalysisOffering("replacement", "Current offering")
+        snapshots = [(first,)]
+        sent = []
+        retired = False
+
+        async def publish_hello(**request):
+            sent.append(request["analysis_offerings"])
+            self.assertIs(request["owner"], publisher)
+
+            if len(sent) == 1:
+                raise failure
+
+            return "accepted replacement"
+
+        async def retire(*, owner):
+            nonlocal retired
+            self.assertIs(owner, publisher)
+            retired = True
+
+        def can_refresh_hello(observed):
+            self.assertTrue(retired)
+            self.assertIs(observed, failure)
+            return True
+
+        api = SimpleNamespace(
+            publish_hello=publish_hello,
+            retire=retire,
+            can_refresh_hello=Mock(side_effect=can_refresh_hello),
+        )
+        publisher = HelloPublisher(
+            api,
+            provider_ref="provider:fixture",
+            display_name="ChefNMR2",
+            description="fixture",
+            offerings=lambda: snapshots[0],
+            stopping=asyncio.Event(),
+            retry_policy=provider_main.new_hello_retry_policy(api, retry_seconds=30),
+        )
+
+        async def retry_wait(seconds, *, minimum_delay_seconds):
+            self.assertEqual(seconds, 30)
+            self.assertIsNone(minimum_delay_seconds)
+            snapshots[0] = (replacement,)
+            return False
+
+        self.assertEqual(await publisher.refresh(retry_wait=retry_wait), "accepted replacement")
+        self.assertEqual(sent, [(first,), (replacement,)])
+        api.can_refresh_hello.assert_called_once_with(failure)
+        self.assertTrue(retired)
 
     async def test_exclusion_remains_through_service_and_model_cleanup(self):
         for failing_phase in (None, "policy", "execution", "model_start", "service", "model_cleanup"):
@@ -176,7 +235,11 @@ backoff_max_seconds = 2
                             self.assertEqual(service_arguments["delivery_retry_max_seconds"], 2)
                             self.assertEqual(service_arguments["observation_recovery"].gap_seconds, 10)
                             self.assertEqual(service_arguments["condition_recovery"].window_seconds, 10)
-                            self.assertIs(service_arguments["new_hello_retry_policy"], provider_main.new_hello_retry_policy)
+                            retry_factory = service_arguments["new_hello_retry_policy"]
+                            hello_api = SimpleNamespace(can_refresh_hello=Mock(return_value=True))
+                            hello_failure = ApiFailure("hello", "fixture transient timeout")
+                            self.assertEqual(retry_factory(hello_api)(hello_failure), 2)
+                            hello_api.can_refresh_hello.assert_called_once_with(hello_failure)
                             self.assertIsNone(service_arguments["on_hello_accepted"])
                             self.assertIsNone(service_arguments["pre_start_delay_seconds"])
                             (offering,) = service_arguments["offerings"]
