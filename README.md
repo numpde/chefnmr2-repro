@@ -200,9 +200,11 @@ make status DEPLOYMENT=localhost DOCKER_CONTEXT="$CONTEXT"
 stopping any service, it checks source-storage capacity in the selected images.
 Chef explicitly declares that it stages no uploaded source files, so only its
 provider image is probed. A failed preflight leaves the existing provider
-untouched. Rebuild the provider image when changing its application declaration. The new
-configuration-admission CLI requires that explicit rebuild; this source change
-has not run tests, built images or started services.
+untouched. Rebuild the provider image when changing its application declaration.
+On 2026-12-02, the localhost CPU images were built and started on fw's rootless
+`science` engine, and the API accepted the provider's signed Hello. The provider's
+credential mounts are read-only; workers receive no credentials or GPU grants.
+Automated tests and new scientific Jobs remain deferred.
 
 The selected provider image also admits its actual API credential, ordered
 interpreter keys and static SDK settings before shutdown. This does not enter
