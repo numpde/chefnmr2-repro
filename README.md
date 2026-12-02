@@ -317,7 +317,11 @@ the result digest and delivery both use its exact encoded bytes.
 Chef owns the shared prepared ANTLR wheel. `make antlr/acquire` obtains the pinned
 source and complete locked backend; `make antlr/prepare` builds offline and
 retains a private wheel, its extracted metadata and an input/output receipt under
-`tmp/prepared/antlr/`. Runtime image builds consume the separately published
+the dated `tmp/*_antlr-prepare/prepared/` output. Repeat preparation verifies the
+latest output before reuse and retains its dependency; interrupted preparation
+keeps the captured inputs in a protected unfinished run. Preparation selects the
+existing Python 3.13.18 backend image independently of the worker interpreter.
+Runtime image builds consume the separately published
 prepared wheel and do not execute its source backend. The immutable dependency
 release is [`dependencies-antlr4-4.9.3-1`](https://github.com/numpde/chefnmr2-repro/releases/tag/dependencies-antlr4-4.9.3-1).
 Private candidate locks used to qualify preparation are disposable; runtime locks

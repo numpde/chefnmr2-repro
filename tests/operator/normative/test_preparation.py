@@ -10,19 +10,28 @@ from unittest.mock import Mock, patch
 
 from operator_fixtures import OperatorFixture, ROOT
 import prepare_antlr
+from work import clean_runs, read_record
+from datetime import UTC, datetime, timedelta
 
 
 class Builder:
     """Substitute external tool/build results while exercising real host lifecycles."""
 
     def __init__(self, pool, failure=None):
+        self.host = 'unix:///fixture.sock'
         self.pool = pool
         self.failure = failure
         self.build_calls = 0
 
+    operation = prepare_antlr.Build.operation
+
     def bake(self, profile):
         return {'args': {'PYTHON_BASE': 'pinned-test-image'}}
 
+    def image(self, service):
+        if service != 'python313':
+            raise AssertionError('ANTLR must use its committed backend interpreter')
+        return 'pinned-test-image'
     def require_image(self, image):
         pass
 
@@ -32,6 +41,8 @@ class Builder:
         return ['container']
 
     def run(self, arguments, **options):
+        if arguments[0] == 'git':
+            return SimpleNamespace(stdout='fixture-revision\n')
         if 'check' in arguments:
             if '--requirements' in arguments:
                 (self.scratch / 'build-install.txt').write_text('')
@@ -99,6 +110,9 @@ class PreparationTests(unittest.TestCase):
 
         self.root_patch.start()
         self.addCleanup(self.root_patch.stop)
+        patcher = patch('build.ROOT', self.root)
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
     def test_repeat_reuses_one_verified_result(self):
         build = Builder(self.pool)
@@ -107,8 +121,13 @@ class PreparationTests(unittest.TestCase):
 
         self.assertEqual(second, first)
         self.assertEqual(build.build_calls, 1)
-        self.assertEqual(list((self.root / 'tmp/prepared/antlr').iterdir()), [first])
-        self.assertEqual(list((self.root / 'tmp/antlr').iterdir()), [])
+        self.assertEqual(len(list((self.root / 'tmp').glob('*_antlr-prepare'))), 2)
+        self.assertFalse((self.root / 'tmp/prepared').exists())
+        self.assertFalse((self.root / 'tmp/antlr').exists())
+        newest = max((self.root / 'tmp').glob('*_antlr-prepare'))
+        self.assertEqual(read_record(newest / 'inputs/request.json')['dependencies'], [first.parent.name])
+        clean_runs(self.root, now=datetime.now(UTC) + timedelta(days=31))
+        self.assertTrue((first / 'result.whl').is_file())
 
     def test_changed_tool_prepares_a_distinct_result(self):
         build = Builder(self.pool)
@@ -122,7 +141,7 @@ class PreparationTests(unittest.TestCase):
         self.assertNotEqual(second, first)
         self.assertEqual(build.build_calls, 2)
         self.assertEqual(json.loads((second / 'build.json').read_text())['wheelhouse_sha256'], checksum)
-        self.assertEqual(list((self.root / 'tmp/antlr').iterdir()), [])
+        self.assertFalse((self.root / 'tmp/antlr').exists())
 
     def test_corruption_refuses_replacement(self):
         build = Builder(self.pool)
@@ -135,9 +154,17 @@ class PreparationTests(unittest.TestCase):
 
         self.assertEqual(build.build_calls, 1)
         self.assertEqual((result / 'result.whl').read_bytes(), b'changed retained wheel')
-        self.assertEqual(list((self.root / 'tmp/antlr').iterdir()), [])
+        self.assertFalse((self.root / 'tmp/antlr').exists())
 
-    def test_failure_and_handled_interruption_retire_partial_work(self):
+    def test_missing_success_record_refuses_new_external_work(self):
+        build = Builder(self.pool)
+        result = prepare_antlr.prepare(build, self.tool, self.checksum)
+        (result.parent / 'result.json').unlink()
+        with self.assertRaises(FileNotFoundError):
+            prepare_antlr.prepare(build, self.tool, self.checksum)
+        self.assertEqual(build.build_calls, 1)
+
+    def test_failure_and_interruption_preserve_unconfirmed_mounted_inputs(self):
         for failure in (RuntimeError('builder failed'), KeyboardInterrupt()):
             with self.subTest(failure=type(failure).__name__):
                 build = Builder(self.pool, failure)
@@ -145,8 +172,11 @@ class PreparationTests(unittest.TestCase):
                 with self.assertRaises(type(failure)):
                     prepare_antlr.prepare(build, self.tool, self.checksum)
 
-                self.assertEqual(list((self.root / 'tmp/prepared/antlr').iterdir()), [])
-                self.assertEqual(list((self.root / 'tmp/antlr').iterdir()), [])
+                unfinished = list((self.root / 'tmp').glob('*_antlr-prepare.in-progress'))
+                self.assertTrue(unfinished)
+                self.assertTrue(all((run / 'inputs/build/inputs/source.json').is_file() for run in unfinished))
+                self.assertFalse((self.root / 'tmp/prepared').exists())
+                self.assertFalse((self.root / 'tmp/antlr').exists())
 
 
 class PreparationCommandTests(unittest.TestCase):

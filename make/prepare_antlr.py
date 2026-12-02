@@ -1,7 +1,6 @@
 """Prepare ANTLR once offline and retain a private wheel, metadata and inputs."""
 
 import argparse
-import errno
 import hashlib
 import json
 import logging
@@ -10,7 +9,7 @@ import shutil
 import subprocess
 
 from build import Build, ROOT, digest
-from work import temporary_run_directory
+from work import NoRetainedOutput, checkout_image_lease, latest_output, read_record, run_lock, write_record
 
 log = logging.getLogger(__name__)
 
@@ -24,33 +23,36 @@ def captured(source, destination, checksum):
 
 
 def acquire(build, tool, tool_sha256):
-    image = build.bake('worker-cpu')['args']['PYTHON_BASE']
+    image = build.image('python313')
 
     build.require_image(image)
 
-    build.run(
-        build.acquisition_command(
-            image,
-            [
-                (build.pool, '/pool'),
-                (ROOT / 'builds/antlr/source.json', '/source.json'),
-                (ROOT / 'make/fetch_artifact.py', '/fetch_artifact.py'),
-            ],
-            [
-                '-B',  # Keep bytecode out of the captured source mounts.
-                '/fetch_artifact.py',  # Use the shared exact artifact fetch owner.
-                '/source.json',  # Read the source archive URL, name and digest.
-                '/pool',  # Publish verified archive bytes in the shared pool.
-            ],
-            writable_pool=True,
+    with build.operation('antlr-acquire', 'antlr') as run:
+        stage = run / 'inputs'
+        declaration = ROOT / 'builds/antlr/source.json'
+        captured(declaration, stage / 'source.json', digest(declaration))
+        build.run(
+            build.acquisition_command(
+                image,
+                [
+                    (build.pool, '/pool'),
+                    (stage / 'source.json', '/source.json'),
+                    (ROOT / 'make/fetch_artifact.py', '/fetch_artifact.py'),
+                ],
+                [
+                    '-B',  # Keep bytecode out of the captured source mounts.
+                    '/fetch_artifact.py',  # Use the shared exact artifact fetch owner.
+                    '/source.json',  # Read the source archive URL, name and digest.
+                    '/pool',  # Publish verified archive bytes in the shared pool.
+                ],
+                writable_pool=True,
+            )
         )
-    )
 
-    with temporary_run_directory(ROOT, 'antlr-acquire') as stage:
         captured(tool, stage / 'wheelhouse.pyz', tool_sha256)
         captured(ROOT / 'builds/antlr/pylock.toml', stage / 'pylock.toml', digest(ROOT / 'builds/antlr/pylock.toml'))
 
-        build.run(
+        result = build.run(
             build.acquisition_command(
                 image,
                 [(build.pool, '/pool'), (stage, '/stage')],
@@ -64,8 +66,12 @@ def acquire(build, tool, tool_sha256):
                     '/pool',  # Use the same pool as the source archive acquisition.
                 ],
                 writable_pool=True,
-            )
+            ), stdout=subprocess.PIPE, text=True,
         )
+        source = json.loads((stage / 'source.json').read_text())
+        if digest(build.pool / source['name']) != source['sha256']:
+            raise ValueError('Cannot publish ANTLR acquisition: the pooled source differs from its captured declaration')
+        write_record(run / 'result.json', {'source': source, 'backend': json.loads(result.stdout)})
 
 
 def verify_retained(destination, identity, build_inputs):
@@ -97,21 +103,15 @@ def verify_retained(destination, identity, build_inputs):
 def prepare(build, tool, tool_sha256):
     """The caller verifies the independent tool pin before invoking this lane."""
     directory = ROOT / 'builds/antlr'
-    image = build.bake('worker-cpu')['args']['PYTHON_BASE']
+    image = build.image('python313')
 
     build.require_image(image)
 
-    source = json.loads((directory / 'source.json').read_text())
-    parent = ROOT / 'tmp/prepared/antlr'
-
-    parent.mkdir(parents=True, exist_ok=True)
-
-    with temporary_run_directory(ROOT, 'antlr') as stage:
+    with checkout_image_lease(ROOT, exclusive=True), build.operation('antlr-prepare', 'antlr') as run:
+        stage = run / 'inputs/build'
         inputs = stage / 'inputs'
 
-        inputs.mkdir()
-        captured(build.pool / source['name'], inputs / source['name'], source['sha256'])
-
+        inputs.mkdir(parents=True)
         for path in (
             directory / 'source.json',
             directory / 'pyproject.toml',
@@ -120,6 +120,10 @@ def prepare(build, tool, tool_sha256):
         ):
             captured(path, inputs / path.name, digest(path))
 
+        source = json.loads((inputs / 'source.json').read_text())
+        if Path(source['name']).name != source['name']:
+            raise ValueError('Cannot prepare ANTLR: the captured source must name one archive filename')
+        captured(build.pool / source['name'], inputs / source['name'], source['sha256'])
         captured(tool, inputs / 'wheelhouse.pyz', tool_sha256)
 
         build_inputs = {
@@ -133,12 +137,23 @@ def prepare(build, tool, tool_sha256):
         }
 
         identity = hashlib.sha256(json.dumps(build_inputs, sort_keys=True).encode()).hexdigest()
-        destination = parent / ('4.9.3-' + identity)
-
-        if destination.exists():
+        try:
+            selected, facts = latest_output(ROOT, 'antlr-prepare', build.host, 'antlr')
+        except NoRetainedOutput:
+            selected, facts = None, None
+        if facts is not None and facts['build_identity'] == identity:
+            with run_lock(ROOT):
+                # Selection is a snapshot; a raced-away record must refuse reuse.
+                read_record(selected)
+                request_path = run / 'inputs/request.json'
+                write_record(request_path, read_record(request_path) | {'dependencies': [selected.parent.name]})
+            prepared_run = facts['prepared_run']
+            if Path(prepared_run).name != prepared_run:
+                raise ValueError('Cannot reuse prepared ANTLR: its output must name a retained run')
+            destination = ROOT / 'tmp' / prepared_run / 'prepared'
             verify_retained(destination, identity, build_inputs)
+            write_record(run / 'result.json', {'build_identity': identity, 'prepared_run': prepared_run, 'reused': True})
             log.info('Reusing verified prepared ANTLR: %s', destination)
-
             return destination
 
         scratch = stage / 'scratch'
@@ -235,28 +250,16 @@ def prepare(build, tool, tool_sha256):
 
         (output / 'build.json').write_text(json.dumps(receipt, indent=2) + '\n')
 
-        retained = output / 'inputs'
-
-        retained.mkdir()
-
-        for name in retained_names:
-            shutil.copyfile(inputs / name, retained / name)
-
-        # Publish a complete build identity once; never replace existing prepared bytes.
-        try:
-            output.rename(destination)
-        except OSError as error:
-            if error.errno not in (errno.EEXIST, errno.ENOTEMPTY):
-                raise
-
-            existing = verify_retained(destination, identity, build_inputs)
-
-            if existing['wheel']['sha256'] != receipt['wheel']['sha256']:
-                raise ValueError(f'Cannot retain prepared ANTLR: {destination=!s} already contains different wheel bytes for these build inputs') from error
-
+        # The native build has returned; move its captures with the output.
+        inputs.rename(output / 'inputs')
+        output.rename(run / 'prepared')
+        prepared_run = run.name.removesuffix('.in-progress')
+        write_record(run / 'result.json', {'build_identity': identity, 'prepared_run': prepared_run, 'reused': False})
+        destination = ROOT / 'tmp' / prepared_run / 'prepared'
         log.info('Prepared ANTLR wheel, metadata and receipt: %s', destination)
 
-        return destination
+    return destination
+
 
 
 def main():
