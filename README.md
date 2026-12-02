@@ -41,6 +41,8 @@ Docker contexts, build profiles and deployments are shown as numbered choices.
 Interactive wheelhouse and proxy prompts also offer the five most recent values
 from `tmp/inputs/`; type a number or a new value. This is local, disposable history,
 not a default. Proxy URLs with userinfo, queries or fragments are not saved.
+Build profiles with the most recently completed successful builds appear first;
+the configured profile list remains authoritative.
 
 **Build the CPU images.** First pull the pinned external images, then acquire
 independent Wheelhouse tooling and locked wheel dependencies. Builds run
@@ -211,8 +213,18 @@ remains open.
 The selected provider image also admits its actual API credential, ordered
 interpreter keys and static SDK settings before shutdown. This does not enter
 application resources or load a model; resource and model startup can still fail.
-Builds share a checkout image lease; `up` and `down` hold it exclusively. Existing
+Image builds, `up` and `down` hold an exclusive lease on this checkout. Existing
 containers must match this checkout and project before either action changes them.
+
+Image builds retain UTC date-first directories under `tmp/`, with captured
+inputs, the admitted Bake plan, logs and an `images.json` result. Success records
+the exact loaded Buildx output. Unresolved runs keep their inputs. For these
+dated runs, cleanup protects the latest successful output for each engine/profile,
+unfinished work and declared dependencies. Other completed inputs expire after
+seven days; complete unprotected run directories expire after thirty days.
+Run `make tmp/clean` for cleanup, and `make tmp/timer/install` once to install
+this checkout's daily user timer. Older layouts remain outside this cleanup's
+authority until migrated.
 
 After preflight, startup sends SIGTERM to the exact incumbent and waits without
 forcing it. It requires exit code zero before Compose can replace workers.
