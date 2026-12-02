@@ -148,8 +148,17 @@ class RuntimeFixture(unittest.TestCase):
 
         cases.mkdir(parents=True)
 
+        self.plan = {'name': 'runtime-fixture', 'services': {'provider': {'image': 'provider:local', 'command': ['--config', '/config/provider.toml']}}}
+
         self.batches = [{'requests': ['first', 'second']}, {'requests': ['third']}]
 
         (cases / 'batch.json').write_text(json.dumps({'batches': self.batches}))
         self.enterContext(patch('runtime.ROOT', self.root))
         self.enterContext(patch.dict(os.environ, IMAGE_NAMESPACE='runtime-fixture'))
+
+    def container(self, identifier='provider-id'):
+        return {'Id': identifier, 'Config': {'Labels': {
+            'com.docker.compose.project.working_dir': str(self.root),
+            'com.docker.compose.project': self.plan['name'],
+            'com.docker.compose.service': 'provider',
+        }}}

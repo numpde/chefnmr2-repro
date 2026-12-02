@@ -152,7 +152,7 @@ backoff_max_seconds = 2
                 try:
                     with reporting as startup_report, \
                             patch.object(provider_main.ProviderClients, "from_config", return_value=Mock()), \
-                            patch.object(provider_main.InterpreterSettings, "from_config", return_value=interpreter_settings), \
+                            patch.object(provider_main, "load_interpreter_settings", return_value=interpreter_settings), \
                             patch("provider_core.job_service.termination_signals", return_value=nullcontext()), \
                             patch.object(provider_main, "ProviderLifetime", return_value=lifetime), \
                             patch.object(application_module, "open_provider", open_provider), \
