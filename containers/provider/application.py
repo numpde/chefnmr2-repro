@@ -33,6 +33,7 @@ from provider_core.analysis import AnalysisFailure, AnalysisOutcomeUnresolved, A
 from provider_core.attempt_record import ProtectedEvidence
 from provider_core.contribution_errors import ErrorCode
 from provider_core.failure_collection import FailureCollector
+from provider_core.diagnostic_reporting import ReportingSettings
 from provider_core.interpreter import InterpretationFailed, InterpretationInputRejected
 from provider_core.payload import EncodedPayload, JsonDataclassCodec, PayloadRejected
 from provider_core.validation.errors import ValueRejected
@@ -54,6 +55,7 @@ CONSUMER_ID = "chefnmr2"
 
 def requires_interpreter(source: str) -> bool:
     """Keep Chef's JSON-shaped versus prose route in one place."""
+
     return not source.lstrip().startswith(("{", "["))
 
 
@@ -67,14 +69,24 @@ def input_pre_start_delay_seconds(interpreter_settings, specification_bytes: byt
     return min(service.retry_seconds for service in interpreter_settings.services)
 
 
-def open_application(deployment, *, clients, interpreter_settings):
+def open_application(deployment, *, clients, interpreter_settings, load_reporting=None):
     """Configure before admission; own model and batch scopes during service."""
-    configured_provider = open_provider(deployment)
+    configured_provider = open_provider(deployment, load_reporting=load_reporting)
 
     @asynccontextmanager
     async def resources():
         async with configured_provider as provider, provider.batches:
-            yield (provider, partial(Session, provider, new_interpreter=interpreter_settings.new_interpreter), None)
+            yield (
+                provider,
+                partial(
+                    Session,
+                    provider,
+                    new_interpreter=interpreter_settings.new_interpreter,
+                    load_reporting=load_reporting,
+                    diagnostic_secrets=interpreter_settings.diagnostic_secrets,
+                ),
+                None,
+            )
 
     return resources()
 
@@ -98,9 +110,11 @@ class ElucidationReport:
 class Session:
     """Own one Attempt's input and call while the provider retains the model."""
 
-    def __init__(self, provider, *, new_interpreter):
+    def __init__(self, provider, *, new_interpreter, load_reporting=None, diagnostic_secrets=()):
         self.provider = provider
         self.new_interpreter = new_interpreter
+        self.reporting = ReportingSettings.load() if load_reporting is None else load_reporting()
+        self.diagnostic_secrets = tuple(diagnostic_secrets)
         self.interpreter = None
         self.supplied = None
         self.codec = JsonDataclassCodec(format="chefnmr2.job_input.v1", value_type=JobInput)
@@ -110,7 +124,10 @@ class Session:
     async def prepare(self, acknowledged, instructions, *, report_condition):
         """Route JSON directly; interpret prose before allocating scientific work."""
 
-        evidence = ProtectedEvidence("chefnmr2.input_digest.v1", sha256(instructions.specification_bytes).hexdigest().encode())
+        evidence = ProtectedEvidence(
+            "chefnmr2.input_digest.v1",
+            sha256(instructions.specification_bytes).hexdigest().encode()
+        )
 
         try:
             source = instructions.specification_text
@@ -119,7 +136,7 @@ class Session:
             if not requires_interpreter(source):
                 supplied = self.codec.decode(instructions.specification_bytes)
             else:
-                self.interpreter = self.new_interpreter()
+                self.interpreter = self.new_interpreter(reporting=self.reporting)
 
                 log.info("Interpreting the job specification")
 
@@ -136,12 +153,16 @@ class Session:
                 code=FailureCode.INVALID_INPUT,
                 message="ChefNMR2 could not accept this input.",
                 error=error,
+                reporting=self.reporting,
+                diagnostic_secrets=self.diagnostic_secrets,
             )
         except (InterpretationFailed, InterpretationInputRejected) as error:
             return AnalysisFailure(
                 code=FailureCode.INTERPRETATION_FAILED,
                 message="The interpreter did not establish a complete formula and peak set. This does not establish that the scientific input is invalid; you can submit explicit formula/peaks JSON.",
                 error=error,
+                reporting=self.reporting,
+                diagnostic_secrets=self.diagnostic_secrets,
             )
 
         report_condition.require_execution()
@@ -161,12 +182,13 @@ class Session:
     async def execute(self, prepared, *, report_condition):
         """Activate this job in the shared batch; map only its verified entry result."""
 
-        prepared_input_missing = prepared is None
-        same_prepared_object = prepared is self.prepared
+        prepared_input_missing = (prepared is None)
+        same_prepared_object = (prepared is self.prepared)
 
-        if prepared_input_missing or not same_prepared_object:
+        if prepared_input_missing or (not same_prepared_object):
             missing_input = Sensitive(prepared_input_missing, Sensitivity.OPERATOR)
             same_object = Sensitive(same_prepared_object, Sensitivity.OPERATOR)
+
             raise ValueRejected(t"Cannot execute ChefNMR2: {missing_input=}, {same_object=}; this session requires its unused prepared input.")
 
         self.prepared = None
@@ -183,10 +205,17 @@ class Session:
                 code=FailureCode.MODEL_FAILED,
                 message="ChefNMR2 could not complete this input.",
                 error=elucidation_result.diagnostic,
+                reporting=self.reporting,
+                diagnostic_secrets=self.diagnostic_secrets,
             )
 
         result_codec = JsonDataclassCodec(format="chefnmr2.elucidation_report.v1", value_type=ElucidationReport)
-        result = EncodedPayload(codec=result_codec, value=ElucidationReport(input=self.supplied, elucidation=elucidation_result))
+
+        result = EncodedPayload(
+            codec=result_codec,
+            value=ElucidationReport(input=self.supplied, elucidation=elucidation_result)
+        )
+
         evidence = ProtectedEvidence("chefnmr2.result_digest.v1", sha256(result.content).hexdigest().encode())
 
         return AnalysisSuccess(result=result, evidence=evidence)

@@ -41,13 +41,20 @@ class ProviderCase(unittest.IsolatedAsyncioTestCase):
 
         self.provider = SimpleNamespace(
             offering={"n_samples": 8, "seed": 0},
-            inference=AsyncMock(spec=ProcessCall, return_value=ElucidationBatchResult(replies=[self.scientific_result])),
+            inference=AsyncMock(
+                spec=ProcessCall,
+                return_value=ElucidationBatchResult(replies=[self.scientific_result])
+            ),
         )
 
         declared = HostedContribution(
-            contribution=None, contribution_type=ControlledInference,
-            host="fixture", allocation_name="fixture", requirements=frozenset(),
+            contribution=None,
+            contribution_type=ControlledInference,
+            host="fixture",
+            allocation_name="fixture",
+            requirements=frozenset(),
         )
+
         self.provider.inference.binding = declared.call(method=ControlledInference.elucidate_batch)
         self.provider.inference.error_policy = ErrorPolicy()
         self.provider.inference._claim_batch = Mock()
@@ -91,7 +98,9 @@ class ProviderCase(unittest.IsolatedAsyncioTestCase):
             input_fingerprint="sha256:" + sha256(payload).hexdigest(),
             input_byte_length=len(payload),
         )
+
         self.acknowledged.start.input = identity
+
         return VerifiedJobInput(identity=identity, specification_bytes=payload)
 
     async def prepare_input(self, specification):
@@ -102,7 +111,7 @@ class ProviderCase(unittest.IsolatedAsyncioTestCase):
     def use_interpreter(self, proposals):
         endpoint = ScriptedEndpoint(proposals)
 
-        self.session.new_interpreter = lambda: ManagedInterpreter(
+        self.session.new_interpreter = lambda *, reporting: ManagedInterpreter(
             (endpoint,),
             interpretation_budget_seconds=5,
             reject_combined_messages_and_tools_over_bytes=32768,
@@ -113,12 +122,15 @@ class ProviderCase(unittest.IsolatedAsyncioTestCase):
             retain_history_up_to_bytes=32768,
             retain_history_up_to_records=8,
             secrets=(),
+            reporting=reporting,
         )
 
         return endpoint
 
     async def prepare_prose(self):
-        instructions = self.verified_input(b"Formula C2H6. Carbon shifts 10, 10 ppm. Proton peaks: 1 ppm, 3H, singlet; 2 ppm, 3H, singlet.")
+        instructions = self.verified_input(
+            b"Formula C2H6. Carbon shifts 10, 10 ppm. Proton peaks: 1 ppm, 3H, singlet; 2 ppm, 3H, singlet."
+        )
 
         return await self.session.prepare(self.acknowledged, instructions, report_condition=self.condition)
 
@@ -167,6 +179,7 @@ class ControlledAnalysis(Analysis):
     def close(self) -> None:
         self.contribution.closed_analyses += 1
 
+
 class ControlledInference(Contribution):
     """Use real SDK execution and cleanup with a controllable model substitute."""
 
@@ -214,6 +227,7 @@ class ControlledInference(Contribution):
     def close(self) -> None:
         self.closed = True
 
+
 class ScriptedEndpoint:
     """Replace only model HTTP; use the real SDK conversation and tool dispatch."""
 
@@ -234,7 +248,13 @@ class ScriptedEndpoint:
 
         return {
             "role": "assistant",
-            "tool_calls": [{"id": str(len(self.requests)), "type": "function", "function": {"name": name, "arguments": json.dumps(arguments)}}],
+            "tool_calls": [
+                {
+                    "id": str(len(self.requests)),
+                    "type": "function",
+                    "function": {"name": name, "arguments": json.dumps(arguments)},
+                }
+            ],
         }
 
     async def retire(self):

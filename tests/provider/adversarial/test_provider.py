@@ -38,11 +38,13 @@ from provider_fixtures import ProviderCase
 class ProviderLifetimeTests(unittest.IsolatedAsyncioTestCase):
     async def test_refused_hello_failure_retires_exchange_and_escapes_unchanged(self):
         failure = ApiFailure("hello", "fixture publication refused")
+
         api = SimpleNamespace(
             publish_hello=AsyncMock(side_effect=failure),
             retire=AsyncMock(),
             can_refresh_hello=Mock(return_value=False),
         )
+
         publisher = HelloPublisher(
             api,
             provider_ref="provider:fixture",
@@ -86,6 +88,7 @@ class ProviderLifetimeTests(unittest.IsolatedAsyncioTestCase):
         def can_refresh_hello(observed):
             self.assertTrue(retired)
             self.assertIs(observed, failure)
+
             return True
 
         api = SimpleNamespace(
@@ -93,6 +96,7 @@ class ProviderLifetimeTests(unittest.IsolatedAsyncioTestCase):
             retire=retire,
             can_refresh_hello=Mock(side_effect=can_refresh_hello),
         )
+
         publisher = HelloPublisher(
             api,
             provider_ref="provider:fixture",
@@ -107,6 +111,7 @@ class ProviderLifetimeTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(seconds, 30)
             self.assertIsNone(minimum_delay_seconds)
             snapshots[0] = (replacement,)
+
             return False
 
         self.assertEqual(await publisher.refresh(retry_wait=retry_wait), "accepted replacement")
@@ -127,7 +132,11 @@ class ProviderLifetimeTests(unittest.IsolatedAsyncioTestCase):
                     operator_path = Sensitive("/private/startup-checkpoint", Sensitivity.OPERATOR)
                     observed_detail = Sensitive(diagnostic_secrets[0], Sensitivity.OPERATOR)
                     source = Sensitive("UNADMITTED-SOURCE-CANARY", Sensitivity.INPUT)
-                    failure.__cause__ = DiagnosticError(t"Cannot start the model: {operator_path=}; {observed_detail=}; {source=}.")
+
+                    failure.__cause__ = DiagnosticError(
+                        t"Cannot start the model: {operator_path=}; {observed_detail=}; {source=}."
+                    )
+
                     occurrence = snapshot(failure.__cause__).occurrence
 
                 def observe_exclusion(phase):
@@ -148,9 +157,9 @@ class ProviderLifetimeTests(unittest.IsolatedAsyncioTestCase):
                     finally:
                         observe_exclusion("model_cleanup")
 
-                def open_provider(deployment):
+                def open_provider(deployment, *, load_reporting):
                     if failing_phase == "execution":
-                        return configured_provider(deployment)
+                        return configured_provider(deployment, load_reporting=load_reporting)
 
                     return started_provider(deployment)
 
@@ -161,6 +170,10 @@ class ProviderLifetimeTests(unittest.IsolatedAsyncioTestCase):
 
                 config.write_text(
                     f'''
+[logging]
+level = "INFO"
+[diagnostics]
+operator = ["public", "operator"]
 [api]
 [interpreter]
 directory = "/fixture/interpreters"
@@ -213,17 +226,28 @@ backoff_max_seconds = 2
                 )
 
                 service = SimpleNamespace(serve=serve)
-                reporting = self.assertLogs("provider_core.job_service", level="ERROR") if failing_phase == "model_start" else nullcontext()
+
+                reporting = (
+                    self.assertLogs("provider_core.job_service", level="ERROR")
+                    if failing_phase == "model_start"
+                    else nullcontext()
+                )
 
                 try:
-                    with reporting as startup_report, \
-                            patch.object(provider_main.ProviderClients, "from_config", return_value=Mock()), \
-                            patch.object(provider_main, "read_interpreter_endpoints", return_value=()), \
-                            patch.object(provider_main.InterpreterSettings, "from_config", return_value=interpreter_settings), \
-                            patch("provider_core.job_service.termination_signals", return_value=nullcontext()), \
-                            patch.object(provider_main, "ProviderLifetime", return_value=lifetime), \
-                            patch.object(application_module, "open_provider", open_provider), \
-                            patch.object(provider_main, "JobService", return_value=service) as job_service:
+                    with (
+                        reporting as startup_report,
+                        patch.object(provider_main.ProviderClients, "from_config", return_value=Mock()),
+                        patch.object(provider_main, "read_interpreter_endpoints", return_value=()),
+                        patch.object(
+                            provider_main.InterpreterSettings,
+                            "from_config",
+                            return_value=interpreter_settings
+                        ),
+                        patch("provider_core.job_service.termination_signals", return_value=nullcontext()),
+                        patch.object(provider_main, "ProviderLifetime", return_value=lifetime),
+                        patch.object(application_module, "open_provider", open_provider),
+                        patch.object(provider_main, "JobService", return_value=service) as job_service,
+                    ):
                         if failing_phase in ("policy", "execution"):
                             with self.assertRaises(ValueError):
                                 await provider_main.serve(config=config)
@@ -242,13 +266,16 @@ backoff_max_seconds = 2
                             retry_factory = service_arguments["new_hello_retry_policy"]
                             hello_api = SimpleNamespace(can_refresh_hello=Mock(return_value=True))
                             hello_failure = ApiFailure("hello", "fixture transient timeout")
+
                             self.assertEqual(retry_factory(hello_api)(hello_failure), 2)
                             hello_api.can_refresh_hello.assert_called_once_with(hello_failure)
                             self.assertIsNone(service_arguments["on_hello_accepted"])
                             self.assertIsNone(service_arguments["pre_start_delay_seconds"])
                             (offering,) = service_arguments["offerings"]
+
                             self.assertEqual(offering.consumer_id, "chefnmr2")
                             delay = offering.input_pre_start_delay_seconds
+
                             self.assertIsNotNone(delay)
                             self.assertEqual(delay(b'{"formula":'), 0.0)
                             self.assertEqual(delay(b"[invalid wrapper"), 0.0)
@@ -256,6 +283,7 @@ backoff_max_seconds = 2
                             self.assertEqual(delay("\u2003\tFind the molecular formula".encode()), 1.5)
                             self.assertEqual(delay(b"17"), 1.5)
                             interpreter_settings.services[1].retry_seconds = 0.0
+
                             self.assertEqual(delay(b"Find the molecular formula"), 0.0)
                             session = offering.new_session()
 
@@ -270,6 +298,7 @@ backoff_max_seconds = 2
 
                     if failing_phase == "model_start":
                         operator_text = "\n".join(startup_report.output)
+
                         self.assertIn(operator_path.value, operator_text)
                         self.assertIn(occurrence, operator_text)
                         self.assertNotIn(diagnostic_secrets[0], operator_text)
@@ -311,6 +340,7 @@ class ProviderAdversarialTests(ProviderCase):
 
     async def test_reused_prepared_input_does_not_replay_science(self):
         prepared = await self.prepare_input({"formula": "CH4", "peaks": {}})
+
         await self.session.execute(prepared, report_condition=self.condition)
 
         with self.assertRaises(ValueError):
@@ -356,12 +386,17 @@ class ProviderAdversarialTests(ProviderCase):
     async def test_interpreter_failure_retains_its_shared_cause(self):
         secret = "fixture-unlabelled-credential"
         endpoint = self.use_interpreter([])
+
         response = HttpResponse(
             status=503,
             headers=((b"x-request-id", b"fixture-endpoint-request"),),
             body=b"PRIVATE-ENDPOINT-BODY-" + secret.encode(),
         )
-        endpoint.complete = AsyncMock(side_effect=ChatFailed("http_status", "Endpoint refused " + secret, response=response))
+
+        endpoint.complete = AsyncMock(
+            side_effect=ChatFailed("http_status", "Endpoint refused " + secret, response=response)
+        )
+
         outcome = await self.prepare_prose()
         encoded = outcome.evidence.content.decode()
 
@@ -373,6 +408,7 @@ class ProviderAdversarialTests(ProviderCase):
         self.assertNotIn("Endpoint refused", encoded)
         self.assertNotIn("PRIVATE-ENDPOINT-BODY", encoded)
         operator_view = render(outcome.error, allowed=frozenset({Sensitivity.OPERATOR}))
+
         self.assertIn("http_status", operator_view)
         self.assertIn("503", operator_view)
         self.assertIn("fixture-endpoint-request", operator_view)
@@ -387,13 +423,20 @@ class ProviderAdversarialTests(ProviderCase):
                     "token=hidden-token"  # machine-string: Native error fixture contains credential grammar whose bytes must be omitted.
                 )
             except ValueError as error:
-                expected_points, received_points = 1000, 750
+                (expected_points, received_points) = (1000, 750)
+
                 with sensitivity(Sensitivity.INPUT):
-                    raise DiagnosticError(t"Cannot reconstruct this spectrum: {expected_points=} but {received_points=}.") from error
+                    raise DiagnosticError(
+                        t"Cannot reconstruct this spectrum: {expected_points=} but {received_points=}."
+                    ) from error
 
         worker = Inference(checkpoint_dirs=[], device="cpu", parameter_dtype="float32", recon_workers=1)
         worker.model = SimpleNamespace(elucidate=failed_model)
-        batch = ElucidationBatch([ElucidationRequest(formula="CH4", peaks=Peaks(c=[123.456, 234.567]), n_samples=8, seed=0)])
+
+        batch = ElucidationBatch(
+            [ElucidationRequest(formula="CH4", peaks=Peaks(c=[123.456, 234.567]), n_samples=8, seed=0)]
+        )
+
         codec = JsonDataclassCodec(format="test.failure_batch.v1", value_type=ElucidationBatchResult)
 
         with patch.dict(sys.modules, {"chefnmr2.infer": SimpleNamespace(Peaks=Peaks)}):
@@ -416,6 +459,7 @@ class ProviderAdversarialTests(ProviderCase):
         self.assertEqual(outcome.error, DiagnosticCodec().decode(outcome.evidence.content))
         input_view = render(outcome.error, allowed=frozenset({Sensitivity.INPUT}))
         operator_view = render(outcome.error, allowed=frozenset({Sensitivity.INPUT, Sensitivity.OPERATOR}))
+
         self.assertIn("1000", input_view)
         self.assertIn("750", input_view)
         self.assertIn("failed_model", operator_view)
@@ -499,7 +543,11 @@ class ProviderAdversarialTests(ProviderCase):
         first.params = {"seed": 11}
         last.params = {"seed": 22}
         worker = Inference(checkpoint_dirs=[], device="cpu", parameter_dtype="float32", recon_workers=1)
-        worker.model = SimpleNamespace(elucidate=Mock(side_effect=[asdict(first), ValueError("bad formula"), asdict(last)]))
+
+        worker.model = SimpleNamespace(
+            elucidate=Mock(side_effect=[asdict(first), ValueError("bad formula"), asdict(last)])
+        )
+
         request_codec = JsonDataclassCodec(format="test.batch_input.v1", value_type=ElucidationBatch)
         reply_codec = JsonDataclassCodec(format="test.batch_reply.v1", value_type=ElucidationBatchResult)
 
@@ -525,7 +573,8 @@ class ProviderAdversarialTests(ProviderCase):
         self.assertEqual(replies.replies[1].diagnostic.occurrence, failure.diagnostic.occurrence)
         self.assertTrue(failure.diagnostic.locations)
         self.assertIn("elucidate_batch", render(failure.diagnostic, allowed=frozenset({Sensitivity.OPERATOR})))
-        self.assertNotIn("bad formula", encoded.decode())
+        self.assertNotIn("bad formula", render(failure.diagnostic, allowed=frozenset({Sensitivity.INPUT, Sensitivity.OPERATOR})))
+        self.assertIn("bad formula", render(failure.diagnostic, allowed=frozenset({Sensitivity.EXTERNAL})))
 
         self.assertEqual(
             [("CH4", 8, 11), ("invalid", 8, 0), ("C2H6", 16, 22)],
@@ -551,6 +600,7 @@ class ProviderAdversarialTests(ProviderCase):
 
         self.assertEqual((123, 128), (reply.n_valid, reply.n_samples))
         messages = "\n".join(captured.output)
+
         self.assertNotIn("123", messages)
         self.assertNotIn("128", messages)
         self.assertIn("adaptive", messages)
@@ -558,6 +608,7 @@ class ProviderAdversarialTests(ProviderCase):
 
     async def test_batch_failure_transport_keeps_facts_and_releases_scientific_frames(self):
         """Transport preserves classified evidence; these views do not grant Job access."""
+
         class ScientificInput:
             pass
 
@@ -565,15 +616,16 @@ class ProviderAdversarialTests(ProviderCase):
 
         def failed_model(*args, **kwargs):
             held_input = ScientificInput()
+
             references.append(weakref.ref(held_input))
             private_local = "PRIVATE-FRAME-LOCAL"
-            expected_points, received_points = 1000, 750
+            (expected_points, received_points) = (1000, 750)
             worker_path = Sensitive("/private/worker-path", level=Sensitivity.OPERATOR)
             secret = Sensitive("hidden-token", level=Sensitivity.SECRET)
 
             try:
                 raise ValueError(
-                    "token=hidden-token; CH4; [123.456, 234.567]"  # machine-string: Foreign error fixture contains credentials and scientific input echoes to remove before wire encoding.
+                    "token=hidden-token; CH4; [123.456, 234.567]"  # machine-string: Credentials must be removed; source echoes remain classified EXTERNAL until output selection.
                 )
             except ValueError as cause:
                 with sensitivity(Sensitivity.INPUT):
@@ -583,7 +635,11 @@ class ProviderAdversarialTests(ProviderCase):
 
         worker = Inference(checkpoint_dirs=[], device="cpu", parameter_dtype="float32", recon_workers=1)
         worker.model = SimpleNamespace(elucidate=failed_model)
-        batch = ElucidationBatch([ElucidationRequest(formula="CH4", peaks=Peaks(c=[123.456, 234.567]), n_samples=8, seed=0)])
+
+        batch = ElucidationBatch(
+            [ElucidationRequest(formula="CH4", peaks=Peaks(c=[123.456, 234.567]), n_samples=8, seed=0)]
+        )
+
         codec = JsonDataclassCodec(format="test.failure_batch.v1", value_type=ElucidationBatchResult)
 
         with patch.dict(sys.modules, {"chefnmr2.infer": SimpleNamespace(Peaks=Peaks)}):
@@ -592,16 +648,19 @@ class ProviderAdversarialTests(ProviderCase):
         occurrence = reply.replies[0].diagnostic.occurrence
         encoded = codec.encode(reply)
         evidence = codec.decode(encoded).replies[0].diagnostic
+
         gc.collect()
 
         self.assertTrue(references)
-        self.assertTrue(all(reference() is None for reference in references))
+        self.assertTrue(all((reference() is None) for reference in references))
         self.assertEqual(occurrence, evidence.occurrence)
         self.assertEqual("DiagnosticError", evidence.error_type)
         self.assertEqual("ValueError", evidence.cause.error_type)
         self.assertTrue(evidence.locations)
         input_view = render(evidence, allowed=frozenset({Sensitivity.INPUT}))
         operator_view = render(evidence, allowed=frozenset({Sensitivity.INPUT, Sensitivity.OPERATOR}))
+        external_view = render(evidence, allowed=frozenset({Sensitivity.EXTERNAL}))
+
         self.assertIn("1000", input_view)
         self.assertIn("750", input_view)
         self.assertNotIn("/private/worker-path", input_view)
@@ -609,15 +668,23 @@ class ProviderAdversarialTests(ProviderCase):
         self.assertIn("failed_model", operator_view)
         self.assertIn("test_provider.py", operator_view)
 
-        for private in ("hidden-token", "CH4", "123.456", "234.567", "PRIVATE-FRAME-LOCAL"):
+        for private in ("hidden-token", "PRIVATE-FRAME-LOCAL"):
             self.assertNotIn(private, encoded.decode())
             self.assertNotIn(private, input_view)
             self.assertNotIn(private, operator_view)
+            self.assertNotIn(private, external_view)
+
+        for source_echo in ("CH4", "123.456", "234.567"):
+            self.assertNotIn(source_echo, input_view)
+            self.assertNotIn(source_echo, operator_view)
+            self.assertIn(source_echo, external_view)
 
     async def test_equal_inputs_have_separate_diagnostic_origins(self):
         """Origin filtering precedes recipient access decisions in the SDK."""
+
         def failed_model(*args, **kwargs):
-            expected_points, received_points = 1000, 750
+            (expected_points, received_points) = (1000, 750)
+
             raise DiagnosticError(t"Cannot reconstruct this spectrum: {expected_points=} but {received_points=}.")
 
         worker = Inference(checkpoint_dirs=[], device="cpu", parameter_dtype="float32", recon_workers=1)
@@ -629,12 +696,14 @@ class ProviderAdversarialTests(ProviderCase):
             with patch.dict(sys.modules, {"chefnmr2.infer": SimpleNamespace(Peaks=Peaks)}):
                 replies = codec.decode(codec.encode(worker.elucidate_batch(batch=ElucidationBatch([request, request]))))
 
-        first, second = (reply.diagnostic for reply in replies.replies)
+        (first, second) = (reply.diagnostic for reply in replies.replies)
+
         self.assertIsNotNone(first.origin)
         self.assertIsNotNone(second.origin)
         self.assertNotEqual(first.origin, second.origin)
         self.assertNotEqual(first.occurrence, second.occurrence)
         input_categories = frozenset({Sensitivity.INPUT})
+
         self.assertIn("1000", render(first, allowed=input_categories, origins=frozenset({first.origin})))
         self.assertNotIn("1000", render(second, allowed=input_categories, origins=frozenset({first.origin})))
 
@@ -727,7 +796,14 @@ class ProviderAdversarialTests(ProviderCase):
                 ),
             )
 
-            self.assertEqual([0, 1], [codec.decode(outcome.result.content).elucidation.params["batch_index"] for outcome in outcomes[:2]])
+            self.assertEqual(
+                [0, 1],
+                [
+                    codec.decode(outcome.result.content).elucidation.params["batch_index"]
+                    for outcome in outcomes[:2]
+                ],
+            )
+
             self.assertIsInstance(outcomes[2], AnalysisFailure)
             self.assertIs(FailureCode.MODEL_FAILED, outcomes[2].code)
             self.assertEqual((1, 1), (science.calls, science.closed_analyses))
@@ -739,20 +815,35 @@ class ProviderAdversarialTests(ProviderCase):
 class ProviderAssemblyTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         self.inference = AsyncMock(spec=ProcessCall)
+
         self.inference.__aenter__.return_value = self.inference
         self.inference.error_policy = ErrorPolicy()
         self.inference._claim_batch = Mock()
         self.inference._release_batch = Mock()
+
         declared = HostedContribution(
-            contribution=None, contribution_type=Inference,
-            host="fixture", allocation_name="fixture", requirements=frozenset(),
+            contribution=None,
+            contribution_type=Inference,
+            host="fixture",
+            allocation_name="fixture",
+            requirements=frozenset(),
         )
+
         self.inference.binding = declared.call(method=Inference.elucidate_batch)
+
         self.deployment = {
-            "execution": {}, "runner": {}, "model": {}, "offering": {},
-            "batch": {"maximum_entries": 2, "collection_seconds": 0.01,
-                      "maximum_queued_input_bytes": 8192, "maximum_entry_input_bytes": 4096},
+            "execution": {},
+            "runner": {},
+            "model": {},
+            "offering": {},
+            "batch": {
+                "maximum_entries": 2,
+                "collection_seconds": 0.01,
+                "maximum_queued_input_bytes": 8192,
+                "maximum_entry_input_bytes": 4096,
+            },
         }
+
         settings = self.enterContext(patch.object(provider_module, "ExecutionSettings"))
         settings.return_value.open_process_call.return_value = self.inference
 
@@ -761,14 +852,17 @@ class ProviderAssemblyTests(unittest.IsolatedAsyncioTestCase):
             self.assertIs(provider.inference, self.inference)
             self.inference.__aenter__.assert_awaited_once()
             self.inference._claim_batch.assert_not_called()
+
         self.inference.__aexit__.assert_awaited_once()
 
     async def test_adapter_failure_retires_the_already_started_process(self):
         failure = ValueError("fixture unsupported batch shape")
+
         with patch.object(provider_module.BatchCall, "from_dataclass", side_effect=failure):
             with self.assertRaises(ValueError) as caught:
                 async with configured_provider(self.deployment):
                     self.fail("Invalid batch adapter must not be yielded")
+
         self.assertIs(caught.exception, failure)
         self.inference.__aenter__.assert_awaited_once()
         self.assertIs(self.inference.__aexit__.call_args.args[1], failure)

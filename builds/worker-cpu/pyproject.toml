@@ -5,7 +5,7 @@ requires-python = "==3.14.10"
 dependencies = [
     "anyio==4.15.1",
     "pycparser==3.11",
-    "provider-core==0.12.6",
+    "provider-core==0.14.0",
     "nmr-diagnostics==0.1.1",
     "torch==2.15.0+cpu",
     "numpy==2.3.5",
@@ -30,7 +30,7 @@ dependencies = [
 index = "https://pypi.org/simple"
 
 [tool.wheelhouse.sources]
-provider-core = {page = "https://raw.githubusercontent.com/numpde/nmr-provider-tools/cde7efd3b10380fdd642cb4cbd1fe3ede03273b9/simple/provider-core.html"}
+provider-core = {page = "https://raw.githubusercontent.com/numpde/nmr-provider-tools/7bc7f2fd6ed3f9cfa359dbb95e3b01405ceb1f27/simple/provider-core.html"}
 nmr-diagnostics = {page = "https://raw.githubusercontent.com/numpde/nmr-provider-tools/874d4448df97ed47ae5a86864eb088948709628f/simple/nmr-diagnostics.html"}
 torch = {wheel = "https://download-r2.pytorch.org/whl/cpu/torch-2.15.0%2Bcpu-cp314-cp314-manylinux_2_28_x86_64.whl", sha256 = "f089c94912c955269a20e5fee6b6a371209b610849c9ece26e908a748d87a723"}
 # Chef publishes this prepared wheel independently of runtime images.

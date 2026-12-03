@@ -21,8 +21,12 @@ class Provider:
     batches: BatchCall
 
 
-def open_provider(deployment: dict) -> AbstractAsyncContextManager[Provider]:
-    """Configure the offering now; entering the returned scope starts the model."""
+def open_provider(deployment: dict, *, load_reporting=None) -> AbstractAsyncContextManager[Provider]:
+    """Keep batch execution settings separate from each participant's policy.
+
+    The shared host captures settings when each batch analysis opens. Sessions
+    keep their own output snapshots without splitting or changing that batch.
+    """
 
     execution = ExecutionSettings(deployment["execution"])
 
@@ -32,6 +36,7 @@ def open_provider(deployment: dict) -> AbstractAsyncContextManager[Provider]:
         constructor=construct,
         startup=deployment["model"],
         method=inference_method,
+        load_reporting=load_reporting,
     )
 
     policy = BatchPolicy(**deployment["batch"])
@@ -43,4 +48,5 @@ def open_provider(deployment: dict) -> AbstractAsyncContextManager[Provider]:
 async def _started_provider(inference, *, offering, policy) -> AsyncIterator[Provider]:
     async with inference:
         batches = BatchCall.from_dataclass(call=inference, policy=policy)
+
         yield Provider(inference=inference, offering=offering, batches=batches)

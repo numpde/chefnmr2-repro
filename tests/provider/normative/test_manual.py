@@ -26,23 +26,35 @@ class ManualClientTests(unittest.IsolatedAsyncioTestCase):
         inference.binding = SimpleNamespace(input_codec=input_codec, result_codec=result_codec)
 
         @asynccontextmanager
-        async def open_fixture(deployment):
+        async def open_fixture(deployment, *, load_reporting):
+            self.assertEqual("INFO", load_reporting().logging_level_name)
             yield SimpleNamespace(inference=inference, offering={"n_samples": 8, "seed": 0, "analysis_kind": "fixture"})
 
-        batch = {"requests": [
-            {"formula": "CH4", "peaks": {}},
-            {"formula": "C2H6", "peaks": {}, "n_samples": 16, "seed": None},
-        ]}
+        batch = {
+            "requests": [
+                {"formula": "CH4", "peaks": {}},
+                {"formula": "C2H6", "peaks": {}, "n_samples": 16, "seed": None},
+            ]
+        }
+
         stdout = io.StringIO()
 
         with TemporaryDirectory() as directory:
             config = Path(directory) / "provider.toml"
-            config.write_text("")
 
-            with patch.object(manual, "open_provider", open_fixture), patch.object(sys, "stdin", io.StringIO(json.dumps(batch) + "\n")), redirect_stdout(stdout):
+            config.write_text('[logging]\n'
+                'level="INFO"\n'
+                '[diagnostics]\n')
+
+            with (
+                patch.object(manual, "open_provider", open_fixture),
+                patch.object(sys, "stdin", io.StringIO(json.dumps(batch) + "\n")),
+                redirect_stdout(stdout),
+            ):
                 await manual.main(config=config)
 
         inference.assert_awaited_once()
         requests = inference.call_args.kwargs["scientific_input"].requests
+
         self.assertEqual([(r.formula, r.n_samples, r.seed) for r in requests], [("CH4", 8, 0), ("C2H6", 16, None)])
         self.assertEqual(result_codec.decode(stdout.getvalue().strip().encode()), result)

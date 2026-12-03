@@ -1,5 +1,17 @@
 # Production NMR API provider on the explicitly selected Ada GPU.
 
+[logging]
+level = "WARNING"
+
+[logging.namespaces]
+application = "INFO"
+binding = "INFO"
+chefnmr2 = "INFO"
+provider_core = "INFO"
+
+# Use the SDK's destination-category defaults for newly captured operations.
+[diagnostics]
+
 [offering]
 analysis_kind = "mol_from_1h_13c_formula"
 n_samples = 8

@@ -4,7 +4,6 @@ import argparse
 import asyncio
 from functools import partial
 from hashlib import sha256
-import logging
 import pathlib
 import tomllib
 
@@ -12,6 +11,9 @@ from provider_core.adapters.nmr.v1.hello import hello_body
 from provider_core.execution import ConditionRecovery, ObservationRecovery, require_execution_settings
 from provider_core.delivery_worker import require_delivery_retry_settings
 from provider_core.tools import require_positive_number
+from provider_core.diagnostic_reporting import ReportingSettings
+from provider_core.diagnostic_text import configure_logging, DEFAULT_LOG_LEVEL
+from provider_core.startup_file import read_startup_file
 from provider_core.type_requirements import require_type
 from provider_core.interpreter_settings import InterpreterSettings, read_interpreter_endpoints
 from provider_core.provider_clients import ProviderClients
@@ -29,17 +31,29 @@ else:
 
 def new_hello_retry_policy(api, *, retry_seconds):
     """Pace only SDK-authorized fresh announcements after settled failures."""
+
     def retry(failure):
         if api.can_refresh_hello(failure):
             return retry_seconds
+
         raise failure
+
     return retry
 
 
 async def serve(*, config: pathlib.Path, check_config: bool = False) -> None:
     """Keep the model loaded while the SDK job service consumes API work."""
-    configuration = config.read_bytes()
+    config = config.absolute()
+    configuration = read_startup_file(config, maximum_bytes=65536)
     deployment = tomllib.loads(configuration.decode())
+    startup_reporting = ReportingSettings.from_config(deployment)
+
+    configure_logging(
+        startup_reporting.logging_level_name,
+        namespaces=startup_reporting.logging_namespaces,
+    )
+
+    load_reporting = partial(ReportingSettings.load, config)
     about = pathlib.Path(__file__).with_name("about")
     provider_description = (about / "provider.md").read_text(encoding="utf-8").strip()
     offering_description = (about / "hello.md").read_text(encoding="utf-8").strip().format_map(deployment["offering"])
@@ -50,11 +64,15 @@ async def serve(*, config: pathlib.Path, check_config: bool = False) -> None:
 
     clients = ProviderClients.from_config(deployment["api"], grants=SharedGrants(**deployment["shared"]))
     interpreter_configuration = deployment["interpreter"]
-    interpreter_settings = InterpreterSettings.from_config({
-        "endpoints": read_interpreter_endpoints(interpreter_configuration["directory"]),
-        "policy": interpreter_configuration["policy"],
-        "transport": interpreter_configuration["transport"],
-    })
+
+    interpreter_settings = InterpreterSettings.from_config(
+        {
+            "endpoints": read_interpreter_endpoints(interpreter_configuration["directory"]),
+            "policy": interpreter_configuration["policy"],
+            "transport": interpreter_configuration["transport"],
+        }
+    )
+
     policy = JobServicePolicy(**deployment["service"]["policy"])
 
     observation_recovery = ObservationRecovery(
@@ -91,7 +109,13 @@ async def serve(*, config: pathlib.Path, check_config: bool = False) -> None:
     hello_body(display_name=DISPLAY_NAME, description=provider_description, analysis_offerings=(offering,))
 
     lifetime = ProviderLifetime(pathlib.Path(deployment["service"]["lifetime_directory"]))
-    application = open_application(deployment, clients=clients, interpreter_settings=interpreter_settings)
+
+    application = open_application(
+        deployment,
+        clients=clients,
+        interpreter_settings=interpreter_settings,
+        load_reporting=load_reporting,
+    )
 
     def new_service(resources, *, stopping):
         (provider, new_session, pre_start_delay_seconds) = resources
@@ -127,11 +151,13 @@ async def serve(*, config: pathlib.Path, check_config: bool = False) -> None:
             observation_recovery=observation_recovery,
             condition_recovery=condition_recovery,
             new_hello_retry_policy=partial(
-                new_hello_retry_policy, retry_seconds=observation_recovery.backoff_max_seconds,
+                new_hello_retry_policy,
+                retry_seconds=observation_recovery.backoff_max_seconds,
             ),
             on_hello_accepted=None,
             pre_start_delay_seconds=pre_start_delay_seconds,
             diagnostic_secrets=interpreter_settings.diagnostic_secrets,
+            reporting=startup_reporting,
         )
 
     if check_config:
@@ -144,11 +170,12 @@ async def serve(*, config: pathlib.Path, check_config: bool = False) -> None:
         resources=application,
         new_service=new_service,
         diagnostic_secrets=interpreter_settings.diagnostic_secrets,
+        reporting=startup_reporting,
     )
 
 
 if __name__ == "__main__":
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s pid=%(process)d %(message)s")
+    configure_logging(DEFAULT_LOG_LEVEL)
     parser = argparse.ArgumentParser(description=__doc__)
 
     parser.add_argument("--config", required=True, type=pathlib.Path)
