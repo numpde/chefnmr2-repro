@@ -142,9 +142,9 @@ that deployment's images and device.
 ## API deployment
 
 `nmr-dapp32-com` targets the public API as `provider:chefnmr2-pa-a`, using system
-CA trust. Its interpreter proxy reads the host's upstream DNS servers from
-`/run/systemd/resolve/resolv.conf`; its interface-bound DNS cannot use Docker's
-loopback resolver. It requires the shared delivery volumes below and its own
+CA trust. API and interpreter requests use the shared proxy socket.
+The shared service owns destination admission, DNS and health checks. It requires
+the shared delivery volumes below and its own
 installed files under `~/.local/share/nmr/credentials/nmr.dapp32.com/run/chefnmr2-pa-a/`.
 
 `deployments/localhost/provider.toml` selects the API endpoint and identity,
@@ -159,12 +159,10 @@ model settings, batching and execution limits. Before deployment, provide:
   These are the canonical runtime copies; startup does not copy credentials.
   The API credential must match the configured provider identity.
 - `secrets/localhost/api-ca.pem`, the local API's public CA certificate.
-- `secrets/localhost/resolv.conf` containing reachable non-loopback IPv4 DNS
-  servers for the interpreter proxy.
 
 Keep credentials outside Git. Manual operations load only the science overlay;
 the API overlay adds credentials and delivery sockets. Localhost also supplies
-its private CA and resolver configuration.
+its private API CA configuration.
 
 Provision the local runtime files once, preserving the issuer originals. Keep
 their ancestor directories operator-owned with mode `0700`; each mounted

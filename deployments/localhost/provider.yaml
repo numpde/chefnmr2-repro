@@ -23,19 +23,10 @@ services:
     pids_limit: 32
     group_add:
     - '1000'
-  interpreter-proxy:
-    configs:
-    - source: interpreter_dns
-      target: /etc/resolv.conf
-    cpus: 0.5
-    mem_limit: 128m
-    memswap_limit: 128m
-    pids_limit: 32
 configs:
   localhost_api_ca:
     file: secrets/localhost/api-ca.pem
-  interpreter_dns:
-    file: secrets/localhost/resolv.conf
+
 volumes:
   api-proxy:
     external: true
