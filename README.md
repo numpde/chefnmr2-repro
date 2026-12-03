@@ -198,10 +198,10 @@ make status DEPLOYMENT=localhost DOCKER_CONTEXT="$CONTEXT"
 ```
 
 `make up` uses the current local image tags and deployment configuration. Before
-stopping any service, it checks source-storage capacity in the selected images.
-Chef explicitly declares that it stages no uploaded source files, so only its
-provider image is probed. A failed preflight leaves the existing provider
-untouched. Rebuild the provider image when changing its application declaration.
+stopping any service, it runs the selected provider image with `--check-config`
+against the real mounted configuration, signer and interpreter settings. A failed
+check leaves the existing provider untouched. Chef accepts formula/peak instructions
+and does not stage uploaded source files, so it needs no source-storage probe.
 On 2026-12-02, the localhost CPU images were built and started on fw's rootless
 `science` engine, and the API accepted the provider's signed Hello. The provider's
 credential mounts are read-only; workers receive no credentials or GPU grants.

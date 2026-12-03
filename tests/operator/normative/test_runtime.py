@@ -14,19 +14,31 @@ class RuntimeNormativeTests(RuntimeFixture):
 
         with (
             patch.object(runtime, 'config', return_value=self.plan),
-            patch('make.capacity.check'),
             patch.object(runtime, 'run', return_value=subprocess.CompletedProcess([], 0, stdout='')) as execute,
         ):
             runtime.up()
 
         commands = [call.args[0] for call in execute.call_args_list]
-        self.assertFalse(any('stop' in command or 'container' in command for command in commands))
+
+        self.assertFalse(any((('stop' in command) or ('container' in command)) for command in commands))
+        preflights = [command for command in commands if 'run' in command]
+        self.assertEqual(1, len(preflights))
+        self.assertIn('compose', preflights[0])
+        self.assertEqual(
+            ['run', '--rm', '--no-deps', '-T', 'provider', '--config', '/config/provider.toml', '--check-config'],
+            preflights[0][preflights[0].index('run'):],
+        )
         startup = commands[-1]
+
         self.assertIn('up', startup)
         self.assertIn('--no-build', startup)
         self.assertEqual(startup[startup.index('--pull') + 1], 'never')
         self.assertIn('--wait', startup)
-        self.assertEqual(startup[startup.index('up') + 1:], ['-d', '--no-build', '--pull', 'never', '--wait', '--wait-timeout', '150'])
+
+        self.assertEqual(
+            startup[startup.index('up') + 1 :],
+            ['-d', '--no-build', '--pull', 'never', '--wait', '--wait-timeout', '150'],
+        )
 
     def test_up_confirms_provider_retirement_before_replacing_worker(self):
         for initially_running in (False, True):
@@ -42,26 +54,33 @@ class RuntimeNormativeTests(RuntimeFixture):
                     if 'ps' in command:
                         stdout = 'provider-id\n'
                     elif 'stop' in command:
-                        self.assertEqual(command[command.index('stop') + 1:], ['--signal', 'SIGTERM', '--timeout', '-1', 'provider-id'])
+                        self.assertEqual(
+                            command[command.index('stop') + 1 :],
+                            ['--signal', 'SIGTERM', '--timeout', '-1', 'provider-id'],
+                        )
+
                         running = False
+
                         events.append('stopped')
-                    elif 'container' in command and '--format' not in command:
+                    elif ('container' in command) and ('--format' not in command):
                         stdout = json.dumps([self.container()])
+
                         events.append('owned')
                     elif '--check-config' in command:
                         events.append('admitted')
                     elif '--format' in command:
                         self.assertEqual(command[-1], 'provider-id')
                         stdout = json.dumps({'Running': running, 'ExitCode': 0})
+
                         events.append('inspected')
                     elif 'up' in command:
                         self.assertFalse(running)
                         events.append('started')
+
                     return subprocess.CompletedProcess(command, 0, stdout=stdout)
 
                 with (
                     patch.object(runtime, 'config', return_value=self.plan),
-                    patch('make.capacity.check'),
                     patch.object(runtime, 'run', side_effect=run),
                 ):
                     runtime.up()
@@ -74,7 +93,8 @@ class RuntimeNormativeTests(RuntimeFixture):
         replies = [{'replies': ['first', 'second']}, {'replies': ['third']}]
 
         def run(command, **kwargs):
-            stdout = ''.join(json.dumps(reply) + '\n' for reply in replies) if command[-1] == 'manual' else ''
+            stdout = ''.join((json.dumps(reply) + '\n') for reply in replies) if command[-1] == 'manual' else ''
+
             return subprocess.CompletedProcess(command, 0, stdout=stdout)
 
         with patch.object(runtime, 'run', side_effect=run) as execute:

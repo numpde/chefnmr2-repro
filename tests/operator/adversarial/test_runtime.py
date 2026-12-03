@@ -11,16 +11,46 @@ from make.runtime import Runtime
 def phase(command):
     if 'down' in command:
         return 'cleanup'
+
     if '--batch-results' in command:
         return 'validation'
+
     if command[-1] == 'manual':
         return 'manual'
+
     if 'up' in command:
         return 'startup'
+
     return 'inference'
 
 
 class RuntimeAdversarialTests(RuntimeFixture):
+    def test_configuration_refusal_preserves_the_incumbent(self):
+        runtime = Runtime('unix:///tmp/fake-docker.sock', 'localhost')
+        refusal = subprocess.CalledProcessError(2, ['provider', '--check-config'])
+        commands = []
+
+        def run(command, **kwargs):
+            commands.append(command)
+            self.assertNotIn('stop', command)
+            self.assertNotIn('up', command)
+            if '--check-config' in command:
+                raise refusal
+            if 'ps' in command:
+                output = 'provider-id\n'
+            elif 'container' in command:
+                output = json.dumps([self.container()])
+            else:
+                output = ''
+            return subprocess.CompletedProcess(command, 0, stdout=output)
+
+        with patch.object(runtime, 'config', return_value=self.plan), patch.object(runtime, 'run', side_effect=run):
+            with self.assertRaises(subprocess.CalledProcessError) as caught:
+                runtime.up()
+
+        self.assertIs(refusal, caught.exception)
+        self.assertIn('--check-config', commands[-1])
+
     def test_up_rejects_unconfirmed_provider_retirement(self):
         for state in ({'Running': True, 'ExitCode': 0}, {'Running': False, 'ExitCode': 137}):
             with self.subTest(state=state):
@@ -29,17 +59,18 @@ class RuntimeAdversarialTests(RuntimeFixture):
                 def run(command, **kwargs):
                     self.assertNotIn('up', command, 'Unconfirmed retirement must block worker replacement')
                     stdout = ''
+
                     if 'ps' in command:
                         stdout = 'provider-id\n'
                     elif '--format' in command:
                         stdout = json.dumps(state)
                     elif 'container' in command:
                         stdout = json.dumps([self.container()])
+
                     return subprocess.CompletedProcess(command, 0, stdout=stdout)
 
                 with (
                     patch.object(runtime, 'config', return_value=self.plan),
-                    patch('make.capacity.check'),
                     patch.object(runtime, 'run', side_effect=run),
                 ):
                     with self.assertRaises(RuntimeError):
@@ -53,14 +84,22 @@ class RuntimeAdversarialTests(RuntimeFixture):
 
                 def run(command, **kwargs):
                     self.assertNotIn('up', command, 'A failed retirement operation must block startup')
+
                     if operation in command:
                         raise failure
-                    stdout = 'provider-id\n' if 'ps' in command else json.dumps([self.container()]) if 'container' in command else ''
+
+                    stdout = (
+                        'provider-id\n'
+                        if 'ps' in command
+                        else json.dumps([self.container()])
+                        if 'container' in command
+                        else ''
+                    )
+
                     return subprocess.CompletedProcess(command, 0, stdout=stdout)
 
                 with (
                     patch.object(runtime, 'config', return_value=self.plan),
-                    patch('make.capacity.check'),
                     patch.object(runtime, 'run', side_effect=run),
                 ):
                     with self.assertRaises(subprocess.CalledProcessError) as caught:
@@ -73,13 +112,27 @@ class RuntimeAdversarialTests(RuntimeFixture):
 
         with (
             patch.object(runtime, 'config', return_value=self.plan),
-            patch('make.capacity.check'),
-            patch.object(runtime, 'run', side_effect=[subprocess.CompletedProcess([], 0, stdout='first\nsecond\n'), subprocess.CompletedProcess([], 0, stdout=json.dumps([self.container('first'), self.container('second')]))]) as execute,
+            patch.object(
+                runtime,
+                'run',
+                side_effect=[
+                    subprocess.CompletedProcess([],
+                        0,
+                        stdout='first\n'
+                        'second\n'),
+                    subprocess.CompletedProcess(
+                        [],
+                        0,
+                        stdout=json.dumps([self.container('first'), self.container('second')])
+                    ),
+                ],
+            ) as execute,
         ):
             with self.assertRaises(ValueError):
                 runtime.up()
 
         commands = [call.args[0] for call in execute.call_args_list]
+
         self.assertEqual(len(commands), 2)
         self.assertIn('ps', commands[0])
         self.assertEqual(commands[1][-4:], ['container', 'inspect', 'first', 'second'])
@@ -97,9 +150,12 @@ class RuntimeAdversarialTests(RuntimeFixture):
 
                     if failed:
                         self.assertEqual(current, 'cleanup', 'A failed test must not start another test stage')
+
                     if current == failed_phase:
                         failed = True
+
                         raise failure
+
                     return subprocess.CompletedProcess(command, 0, stdout='{"replies": []}\n')
 
                 with patch.object(runtime, 'run', side_effect=run) as execute:
@@ -108,8 +164,10 @@ class RuntimeAdversarialTests(RuntimeFixture):
 
                 self.assertIs(caught.exception, failure)
                 commands = [call.args[0] for call in execute.call_args_list]
+
                 self.assertEqual(phase(commands[-1]), 'cleanup')
                 projects = {command[command.index('--project-name') + 1] for command in commands}
+
                 self.assertEqual(len(projects), 1)
 
     def test_cleanup_failure_is_reported_without_replacing_a_test_failure(self):
@@ -122,8 +180,10 @@ class RuntimeAdversarialTests(RuntimeFixture):
                 def run(command, **kwargs):
                     if phase(command) == 'cleanup':
                         raise cleanup_failure
+
                     if fail_test:
                         raise failure
+
                     return subprocess.CompletedProcess(command, 0, stdout='{"replies": []}\n')
 
                 with patch.object(runtime, 'run', side_effect=run):
@@ -131,5 +191,6 @@ class RuntimeAdversarialTests(RuntimeFixture):
                         runtime.test_model()
 
                 self.assertIs(caught.exception, failure if fail_test else cleanup_failure)
+
                 if fail_test:
-                    self.assertTrue(any('down' in note for note in failure.__notes__))
+                    self.assertTrue(any(('down' in note) for note in failure.__notes__))

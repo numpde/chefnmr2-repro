@@ -52,11 +52,6 @@ DISPLAY_NAME = "ChefNMR2"
 CONSUMER_ID = "chefnmr2"
 
 
-def source_capacity(_deployment) -> None:
-    """Chef consumes Job instructions without staging uploaded source files."""
-    return None
-
-
 def requires_interpreter(source: str) -> bool:
     """Keep Chef's JSON-shaped versus prose route in one place."""
     return not source.lstrip().startswith(("{", "["))
