@@ -360,7 +360,7 @@ class SessionReportingTests(ProviderCase):
         self.assertTrue(successor.retirement_confirmed)
 
     async def test_job_service_keeps_report_in_one_job_then_starts_next(self) -> None:
-        """Read the report within its Session before handing off a failed Job."""
+        """Persist the permitted refusal explanation before the following Job starts."""
         import asyncio
         from contextlib import AsyncExitStack
         from pathlib import Path
@@ -430,7 +430,12 @@ class SessionReportingTests(ProviderCase):
         )
 
         publication = ApiPublicationMaterial(origin, "dev-local", "dev-local", provider_ref, 1, 1, credential, None)
-        reporting = settings()
+
+        reporting_configuration = settings().as_config()
+
+        reporting_configuration["diagnostics"]["job"].append("external")
+        reporting = ReportingSettings.from_config(reporting_configuration)
+
         refusal_endpoint = ScriptedEndpoint([("report_interpretation_problem", {"explanation": explanation})])
 
         successor_endpoint = ScriptedEndpoint(
@@ -574,6 +579,46 @@ class SessionReportingTests(ProviderCase):
                 self.assertTrue(service.shutdown_ready)
                 self.assertEqual(1, science.calls)
                 self.assertEqual([], failures)
+
+                queue.close()
+                queue = DeliveryQueue(root / "queue", limits=QueueLimits(8, 1048576, 8, 1048576))
+
+                owners.callback(queue.close)
+
+                self.assertEqual(
+                    {"job:refusal": "fail", "job:next": "complete"},
+                    {
+                        queued_outcome["job_ref"]: queued_outcome["operation"]
+                        for queued_outcome in queue.inventory(origin, provider_ref)
+                    },
+                )
+
+                refusal_outcome = queue.next_pending(origin, provider_ref)
+
+                self.assertIsNotNone(refusal_outcome)
+                self.assertEqual("job:refusal", refusal_outcome.job_ref)
+                self.assertEqual(started["job:refusal"], refusal_outcome.execution_attempt_ref)
+
+                (failure_code, failure_message, failure_diagnostic) = read_fail_body(
+                    refusal_outcome.body,
+                    execution_attempt_ref=refusal_outcome.execution_attempt_ref,
+                )
+
+                self.assertEqual(FailureCode.INTERPRETATION_FAILED.value, failure_code)
+                self.assertIn(explanation, failure_message)
+                self.assertIsNotNone(failure_diagnostic)
+                error_types = {node["error_type"] for node in failure_diagnostic["nodes"]}
+
+                self.assertIn("ModelReportedInterpretationProblem", error_types)
+                self.assertIn("DiagnosticError", error_types)
+                self.assertNotIn(explanation, json.dumps(failure_diagnostic))
+                persisted_failure_text = json.dumps(json.loads(refusal_outcome.body))
+                private_key_text = json.loads(credential)["private_key_pkcs8_pem"]
+
+                self.assertNotIn("BEGIN PRIVATE KEY", persisted_failure_text)
+                self.assertNotIn(json.dumps(private_key_text)[1:-1], persisted_failure_text)
+                self.assertNotIn(json.dumps(credential.decode())[1:-1], persisted_failure_text)
+                self.assertFalse(any(path.endswith(("/complete", "/fail")) for (_method, path, _body) in api_calls))
 
     async def test_configured_secret_is_not_retained_or_sent_to_successor(self) -> None:
         configured_key = "known-interpreter-key"
