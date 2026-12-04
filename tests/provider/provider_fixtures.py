@@ -111,8 +111,20 @@ class ProviderCase(unittest.IsolatedAsyncioTestCase):
     def use_interpreter(self, proposals):
         endpoint = ScriptedEndpoint(proposals)
 
+        self.use_interpreters((endpoint,))
+
+        return endpoint
+
+    def use_interpreters(
+        self,
+        endpoint_chain: tuple[object, ...],
+        *,
+        secrets: tuple[str, ...] = (),
+    ) -> None:
+        """Compose a complete SDK visit chain around scripted HTTP endpoints."""
+
         self.session.new_interpreter = lambda *, reporting: ManagedInterpreter(
-            (endpoint,),
+            endpoint_chain,
             interpretation_budget_seconds=5,
             reject_combined_messages_and_tools_over_bytes=32768,
             end_model_visit_after_turns=4,
@@ -121,11 +133,9 @@ class ProviderCase(unittest.IsolatedAsyncioTestCase):
             connection_timeout_seconds=1,
             retain_history_up_to_bytes=32768,
             retain_history_up_to_records=8,
-            secrets=(),
+            secrets=secrets,
             reporting=reporting,
         )
-
-        return endpoint
 
     async def prepare_prose(self):
         instructions = self.verified_input(

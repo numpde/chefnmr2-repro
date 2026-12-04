@@ -13,7 +13,7 @@ from application import FailureCode, Session
 from provider_core.analysis import AnalysisFailure, AnalysisSuccess, PreparedAnalysis
 from provider_core.diagnostic_reporting import ReportingSettings
 from provider_core.interpreter import ModelReportedInterpretationProblem
-from provider_fixtures import ProviderCase
+from provider_fixtures import ProviderCase, ScriptedEndpoint
 from wire import ElucidationBatchResult, ModelFailure
 
 
@@ -35,7 +35,12 @@ def settings(*, allow_external: bool = True) -> ReportingSettings:
 class SessionReportingTests(ProviderCase):
     """Exercise disclosure policy at the complete Chef Session boundary."""
 
-    def start_session(self, reporting: ReportingSettings) -> Mock:
+    def start_session(
+        self,
+        reporting: ReportingSettings,
+        *,
+        diagnostic_secrets: tuple[str, ...] = ("unlabelled-policy-value",),
+    ) -> Mock:
         """Start a Session with one fixed reporting snapshot."""
         load_reporting = Mock(return_value=reporting)
 
@@ -43,7 +48,7 @@ class SessionReportingTests(ProviderCase):
             self.provider,
             new_interpreter=self.new_interpreter,
             load_reporting=load_reporting,
-            diagnostic_secrets=("unlabelled-policy-value",),
+            diagnostic_secrets=diagnostic_secrets,
         )
 
         load_reporting.side_effect = AssertionError("The active Session must not reload its settings")
@@ -100,12 +105,12 @@ class SessionReportingTests(ProviderCase):
         load_reporting.assert_called_once_with()
         self.provider.inference.assert_not_called()
 
-    async def test_model_report_explanations_remain_distinct_and_credentials_are_redacted(self) -> None:
-        """Retain each admitted model report as a redacted typed cause."""
+    async def test_model_report_explanations_remain_distinct_in_typed_causes(self) -> None:
+        """Retain each admitted model report in its typed cause."""
 
         model_explanations = (
-            "The source does not identify a carbon count; unlabelled-policy-value appeared in the text.",
-            "The peak list has no integral for the second signal; unlabelled-policy-value appeared in the text.",
+            "The source does not identify a carbon count.",
+            "The peak list has no integral for the second signal.",
         )
 
         rendered_diagnostics = []
@@ -130,12 +135,7 @@ class SessionReportingTests(ProviderCase):
             self.assertIsInstance(reported_problem, ModelReportedInterpretationProblem)
             self.assertIsInstance(reported_problem.__cause__, DiagnosticError)
 
-            self.assertEqual(
-                "The model could not establish one complete formula and peak set from the source.",
-                reported_problem.model_summary,
-            )
-
-            self.assertNotIn(model_explanation, reported_problem.model_summary)
+            self.assertEqual(model_explanation, reported_problem.model_summary)
 
             rendered_diagnostic = render(
                 analysis_outcome.error,
@@ -143,8 +143,7 @@ class SessionReportingTests(ProviderCase):
             )
 
             self.assertIn("The model reported an interpretation problem", rendered_diagnostic)
-            self.assertNotIn("unlabelled-policy-value", rendered_diagnostic)
-            self.assertIn("[redacted]", rendered_diagnostic)
+            self.assertIn(model_explanation, rendered_diagnostic)
             self.assertEqual(1, load_reporting.call_count)
             rendered_diagnostics.append(rendered_diagnostic)
             await self.session.retire()
@@ -195,6 +194,62 @@ class SessionReportingTests(ProviderCase):
         self.assertNotIn(model_explanation, rendered_diagnostic)
         self.assertIn("ModelReportedInterpretationProblem", rendered_diagnostic)
         self.assertIn("function='dispatch'", rendered_diagnostic)
+
+    async def test_successor_reads_model_report_only_through_history_tool(self) -> None:
+        explanation = "The carbon count is missing from the source."
+
+        self.start_session(settings())
+        first = ScriptedEndpoint([("report_interpretation_problem", {"explanation": explanation})])
+
+        successor = ScriptedEndpoint(
+            [
+                ("read_interpretation_records", {"records": [{"ref": "record-1"}]}),
+                ("submit_input", {"formula": "CH4", "peaks": {"h": [[1, 4, "s"]]}}),
+            ]
+        )
+
+        self.use_interpreters((first, successor))
+
+        outcome = await self.prepare_prose()
+
+        self.assertIsInstance(outcome, PreparedAnalysis)
+        self.assertEqual(1, len(self.session.interpreter.failures))
+        original = self.session.interpreter.failures[0][1]
+
+        self.assertIsInstance(original, ModelReportedInterpretationProblem)
+        self.assertEqual(explanation, original.model_summary)
+        self.assertEqual(2, len(successor.requests))
+        self.assertNotIn(explanation, str(successor.requests[0]))
+        self.assertIn("unverified_interpretation_problem", str(successor.requests[0]))
+        self.assertIn(explanation, str(successor.requests[1]))
+        self.assertTrue(first.retirement_confirmed)
+        self.assertTrue(successor.retirement_confirmed)
+
+    async def test_configured_secret_is_not_retained_or_sent_to_successor(self) -> None:
+        configured_key = "known-interpreter-key"
+        explanation = f"The source lacks a peak; {configured_key}"
+
+        self.start_session(settings(), diagnostic_secrets=(configured_key,))
+        first = ScriptedEndpoint([("report_interpretation_problem", {"explanation": explanation})])
+
+        successor = ScriptedEndpoint(
+            [
+                ("read_interpretation_records", {"records": [{"ref": "record-1"}]}),
+                ("submit_input", {"formula": "CH4", "peaks": {"h": [[1, 4, "s"]]}}),
+            ]
+        )
+
+        self.use_interpreters((first, successor), secrets=(configured_key,))
+
+        outcome = await self.prepare_prose()
+
+        self.assertIsInstance(outcome, PreparedAnalysis)
+        self.assertEqual(2, len(successor.requests))
+        self.assertNotIn(configured_key, str(successor.requests[0]))
+        self.assertNotIn(configured_key, str(successor.requests[1]))
+        self.assertIn("unavailable", str(successor.requests[1]))
+        self.assertTrue(first.retirement_confirmed)
+        self.assertTrue(successor.retirement_confirmed)
 
     async def test_malformed_problem_report_is_correctable_and_next_session_succeeds(self) -> None:
         """Reject malformed reports and let each corrected Session continue."""

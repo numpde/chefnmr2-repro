@@ -81,9 +81,7 @@ async def interpret(interpreter, source, *, codec, require_execution):
             reported_explanation = Sensitive(explanation, Sensitivity.EXTERNAL)
             cause = DiagnosticError(t"The model reported an interpretation problem: {reported_explanation}")
 
-            raise ModelReportedInterpretationProblem(
-                model_summary="The model could not establish one complete formula and peak set from the source."
-            ) from cause
+            raise ModelReportedInterpretationProblem(model_summary=explanation) from cause
 
         try:
             supplied = input_tool.decode(name=name, arguments=arguments)
