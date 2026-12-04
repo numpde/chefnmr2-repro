@@ -1,5 +1,6 @@
 """One Chef Attempt keeps its reporting snapshot and configured disclosure."""
 
+import re
 import subprocess
 import sys
 import textwrap
@@ -8,25 +9,34 @@ from unittest.mock import Mock, patch
 
 from nmr_diagnostics import DiagnosticError, Sensitive, Sensitivity, render, snapshot
 
-from application import Session
-from provider_core.analysis import AnalysisFailure
+from application import FailureCode, Session
+from provider_core.analysis import AnalysisFailure, AnalysisSuccess, PreparedAnalysis
 from provider_core.diagnostic_reporting import ReportingSettings
+from provider_core.interpreter import ModelReportedInterpretationProblem
 from provider_fixtures import ProviderCase
 from wire import ElucidationBatchResult, ModelFailure
 
 
-def settings():
+def settings(*, allow_external: bool = True) -> ReportingSettings:
+    """Build the report policy used by the session contract tests."""
+    operator_categories = ["public", "operator", "input"]
+
+    if allow_external:
+        operator_categories.append("external")
+
     return ReportingSettings.from_config(
         {
             "logging": {"level": "WARNING", "namespaces": {"application": "INFO"}},
-            "diagnostics": {"operator": ["public", "operator", "input", "external"]},
+            "diagnostics": {"operator": operator_categories},
         }
     )
 
 
 class SessionReportingTests(ProviderCase):
-    def captured_session(self):
-        reporting = settings()
+    """Exercise disclosure policy at the complete Chef Session boundary."""
+
+    def start_session(self, reporting: ReportingSettings) -> Mock:
+        """Start a Session with one fixed reporting snapshot."""
         load_reporting = Mock(return_value=reporting)
 
         self.session = Session(
@@ -37,6 +47,13 @@ class SessionReportingTests(ProviderCase):
         )
 
         load_reporting.side_effect = AssertionError("The active Session must not reload its settings")
+
+        return load_reporting
+
+    def captured_session(self) -> tuple[ReportingSettings, Mock]:
+        """Return the snapshot and loader guard for a new Session."""
+        reporting = settings()
+        load_reporting = self.start_session(reporting)
 
         return (reporting, load_reporting)
 
@@ -82,6 +99,186 @@ class SessionReportingTests(ProviderCase):
         self.assertTrue(self.session.interpreter.retirement_confirmed)
         load_reporting.assert_called_once_with()
         self.provider.inference.assert_not_called()
+
+    async def test_model_report_explanations_remain_distinct_and_credentials_are_redacted(self) -> None:
+        """Retain each admitted model report as a redacted typed cause."""
+
+        model_explanations = (
+            "The source does not identify a carbon count; unlabelled-policy-value appeared in the text.",
+            "The peak list has no integral for the second signal; unlabelled-policy-value appeared in the text.",
+        )
+
+        rendered_diagnostics = []
+
+        for model_explanation in model_explanations:
+            (reporting, load_reporting) = self.captured_session()
+
+            model_endpoint = self.use_interpreter(
+                [("report_interpretation_problem", {"explanation": model_explanation})]
+            )
+
+            analysis_outcome = await self.prepare_prose()
+
+            self.assertIsInstance(analysis_outcome, AnalysisFailure)
+            self.assertIs(FailureCode.INTERPRETATION_FAILED, analysis_outcome.code)
+            self.assertIs(self.session.interpreter.reporting, reporting)
+            self.assertTrue(model_endpoint.retirement_confirmed)
+            self.provider.inference.assert_not_called()
+            self.assertEqual(1, len(self.session.interpreter.failures))
+            reported_problem = self.session.interpreter.failures[0][1]
+
+            self.assertIsInstance(reported_problem, ModelReportedInterpretationProblem)
+            self.assertIsInstance(reported_problem.__cause__, DiagnosticError)
+
+            self.assertEqual(
+                "The model could not establish one complete formula and peak set from the source.",
+                reported_problem.model_summary,
+            )
+
+            self.assertNotIn(model_explanation, reported_problem.model_summary)
+
+            rendered_diagnostic = render(
+                analysis_outcome.error,
+                allowed=frozenset({Sensitivity.PUBLIC, Sensitivity.OPERATOR, Sensitivity.INPUT, Sensitivity.EXTERNAL}),
+            )
+
+            self.assertIn("The model reported an interpretation problem", rendered_diagnostic)
+            self.assertNotIn("unlabelled-policy-value", rendered_diagnostic)
+            self.assertIn("[redacted]", rendered_diagnostic)
+            self.assertEqual(1, load_reporting.call_count)
+            rendered_diagnostics.append(rendered_diagnostic)
+            await self.session.retire()
+
+        self.assertNotEqual(rendered_diagnostics[0], rendered_diagnostics[1])
+        self.assertIn("carbon count", rendered_diagnostics[0])
+        self.assertIn("integral", rendered_diagnostics[1])
+
+        self.start_session(settings())
+
+        accepted_endpoint = self.use_interpreter(
+            [
+                (
+                    "submit_input",
+                    {"formula": "CH4", "peaks": {"h": [[1, 4, "s"]]}},
+                )
+            ]
+        )
+
+        prepared_analysis = await self.prepare_prose()
+        analysis_outcome = await self.session.execute(prepared_analysis, report_condition=self.condition)
+
+        self.assertIsInstance(analysis_outcome, AnalysisSuccess)
+        self.assertTrue(accepted_endpoint.retirement_confirmed)
+        self.provider.inference.assert_awaited_once()
+
+    async def test_default_reporting_omits_external_report_text_but_keeps_failure_type(self) -> None:
+        """Keep the typed failure when default policy excludes report text."""
+        reporting = settings(allow_external=False)
+
+        self.start_session(reporting)
+        model_explanation = "DEFAULT_EXTERNAL_REPORT_CANARY"
+        model_endpoint = self.use_interpreter([("report_interpretation_problem", {"explanation": model_explanation})])
+
+        analysis_outcome = await self.prepare_prose()
+
+        self.assertIsInstance(analysis_outcome, AnalysisFailure)
+        self.assertIs(FailureCode.INTERPRETATION_FAILED, analysis_outcome.code)
+        self.assertIs(reporting, analysis_outcome.reporting)
+        self.assertTrue(model_endpoint.retirement_confirmed)
+        self.provider.inference.assert_not_called()
+
+        rendered_diagnostic = render(
+            analysis_outcome.error,
+            allowed=frozenset({Sensitivity.PUBLIC, Sensitivity.OPERATOR, Sensitivity.INPUT, Sensitivity.EXTERNAL}),
+        )
+
+        self.assertNotIn(model_explanation, rendered_diagnostic)
+        self.assertIn("ModelReportedInterpretationProblem", rendered_diagnostic)
+        self.assertIn("function='dispatch'", rendered_diagnostic)
+
+    async def test_malformed_problem_report_is_correctable_and_next_session_succeeds(self) -> None:
+        """Reject malformed reports and let each corrected Session continue."""
+
+        malformed_reports = (
+            ({"explanation": ""}, True),
+            ({"explanation": " \t "}, True),
+            ({"explanation": "\0"}, True),
+            ({"explanation": 7}, False),
+            ({"explanation": "unexpected", "extra": "field"}, False),
+            ({"unexpected": "missing explanation"}, False),
+        )
+
+        for (malformed_report, schema_rejects_explanation) in malformed_reports:
+            (reporting, _) = self.captured_session()
+
+            correcting_endpoint = self.use_interpreter(
+                [
+                    ("report_interpretation_problem", malformed_report),
+                    (
+                        "submit_input",
+                        {"formula": "C2H6", "peaks": {"c": [10, 10], "h": [[1, 3, "s"], [2, 3, "s"]]}},
+                    ),
+                ]
+            )
+
+            prepared_analysis = await self.prepare_prose()
+
+            self.assertIsInstance(
+                prepared_analysis,
+                PreparedAnalysis,
+                render(
+                    prepared_analysis.error,
+                    allowed=frozenset(
+                        {Sensitivity.PUBLIC, Sensitivity.OPERATOR, Sensitivity.INPUT, Sensitivity.EXTERNAL}
+                    ),
+                )
+                if isinstance(prepared_analysis, AnalysisFailure)
+                else "",
+            )
+
+            self.assertEqual(2, len(correcting_endpoint.requests))
+            self.assertTrue(correcting_endpoint.retirement_confirmed)
+            self.assertIs(self.session.interpreter.reporting, reporting)
+            self.provider.inference.assert_not_called()
+
+            tool_definition = next(
+                tool
+                for tool in correcting_endpoint.tool_definitions
+                if tool["function"]["name"] == "report_interpretation_problem"
+            )
+
+            report_schema = tool_definition["function"]["parameters"]
+            explanation_schema = report_schema["properties"]["explanation"]
+
+            self.assertEqual("string", explanation_schema["type"])
+            self.assertEqual(1, explanation_schema["minLength"])
+            self.assertEqual(["explanation"], report_schema["required"])
+            self.assertFalse(report_schema["additionalProperties"])
+
+            explanation = malformed_report.get("explanation")
+
+            if schema_rejects_explanation:
+                self.assertIsNone(re.search(explanation_schema["pattern"], explanation))
+
+            await self.session.retire()
+
+        self.start_session(reporting)
+
+        accepted_endpoint = self.use_interpreter(
+            [
+                (
+                    "submit_input",
+                    {"formula": "CH4", "peaks": {"h": [[1, 4, "s"]]}},
+                )
+            ]
+        )
+
+        prepared_analysis = await self.prepare_prose()
+        analysis_outcome = await self.session.execute(prepared_analysis, report_condition=self.condition)
+
+        self.assertIsInstance(analysis_outcome, AnalysisSuccess)
+        self.assertTrue(accepted_endpoint.retirement_confirmed)
+        self.provider.inference.assert_awaited_once()
 
     async def test_model_failure_uses_the_snapshot_and_redacts_captured_secrets(self):
         (reporting, load_reporting) = self.captured_session()

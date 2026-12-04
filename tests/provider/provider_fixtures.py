@@ -237,6 +237,7 @@ class ScriptedEndpoint:
     def __init__(self, proposals):
         self.proposals = iter(proposals)
         self.requests = []
+        self.tool_definitions = []
         self.retirement_confirmed = False
 
     def __call__(self, **kwargs):
@@ -244,6 +245,8 @@ class ScriptedEndpoint:
 
     async def complete(self, messages, tools, *, not_after):
         self.requests.append(deepcopy(messages))
+        self.tool_definitions = deepcopy(tools)
+
         (name, arguments) = next(self.proposals)
 
         return {
