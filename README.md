@@ -147,8 +147,12 @@ The shared service owns destination admission, DNS and health checks. It require
 the shared delivery volumes below and its own
 installed files under `~/.local/share/nmr/credentials/nmr.dapp32.com/run/chefnmr2-pa-a/`.
 
-`deployments/localhost/provider.toml` selects the API endpoint and identity,
-model settings, batching and execution limits. Before deployment, provide:
+`deployments/localhost/config/provider.toml` selects the API endpoint and identity,
+model settings, batching and execution limits. Its public configuration directory
+is bound read-only at `/config`, separately from credentials. Atomic replacement
+of `provider.toml` reaches the next Session's reporting settings; an active Session
+keeps its captured settings. Startup clients, interpreter configuration and
+process logging thresholds require a controlled restart. Before deployment, provide:
 
 - An already-running local API and shared delivery service, with the external
   proxy/outbox volumes named in [provider.yaml](deployments/localhost/provider.yaml).
@@ -340,7 +344,7 @@ Prompts and offering text live in `containers/provider/prompts/` and
 
 | Tests | Command |
 | --- | --- |
-| Host operator workflows with fake Docker (uses util-linux `script`) | `make test/operator` |
+| Host operator workflows and offline deployment parsing (Docker Compose CLI and util-linux `script`; no engine) | `make test/operator` |
 | Model binding and checkpoint admission in the built CPU worker image | `make test/unit DOCKER_CONTEXT="$CONTEXT"` |
 | Provider behavior with real SDK and controlled science/HTTP | `make test/provider DOCKER_CONTEXT="$CONTEXT"` |
 | Real inference and SDK batches on the selected deployment | `make test/model DEPLOYMENT=localhost DOCKER_CONTEXT="$CONTEXT"` |

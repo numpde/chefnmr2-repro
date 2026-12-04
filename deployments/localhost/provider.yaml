@@ -3,6 +3,12 @@ services:
     # Read the canonical local copies directly; no startup copy or secret volume.
     volumes:
     - type: bind
+      source: deployments/localhost/config
+      target: /config
+      read_only: true
+      bind:
+        create_host_path: false
+    - type: bind
       source: /home/ra/.local/share/nmr/credentials/nmr.localhost/dev-local/chefnmr2-fw-a/credential.json
       target: /run/credentials/credential.json
       read_only: true
@@ -14,7 +20,7 @@ services:
       read_only: true
       bind:
         create_host_path: false
-    configs:
+    configs: !override
     - source: localhost_api_ca
       target: /run/config/api-ca.pem
     cpus: 1

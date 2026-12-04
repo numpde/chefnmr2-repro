@@ -1,6 +1,14 @@
 name: chefnmr2-inference
 services:
   manual:
+    configs: !reset []
+    volumes:
+    - type: bind
+      source: deployments/localhost/config
+      target: /config
+      read_only: true
+      bind:
+        create_host_path: false
     cpus: 1
     mem_limit: 512m
     memswap_limit: 512m
@@ -16,7 +24,7 @@ services:
     pids_limit: 64
 configs:
   deployment_provider:
-    file: deployments/localhost/provider.toml
+    file: deployments/localhost/config/provider.toml
 volumes:
   checkpoints:
     external: true
