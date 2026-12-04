@@ -1,10 +1,14 @@
 """One Chef Attempt keeps its reporting snapshot and configured disclosure."""
 
+from base64 import b64encode
+from hashlib import sha256
+import json
 import re
 import subprocess
 import sys
 import textwrap
 import unittest
+from urllib.parse import parse_qs
 from unittest.mock import Mock, patch
 
 from nmr_diagnostics import DiagnosticError, Sensitive, Sensitivity, render, snapshot
@@ -13,6 +17,9 @@ from application import FailureCode, Session
 from provider_core.analysis import AnalysisFailure, AnalysisSuccess, PreparedAnalysis
 from provider_core.diagnostic_reporting import ReportingSettings
 from provider_core.interpreter import ModelReportedInterpretationProblem
+from provider_core.adapters.nmr.v1.signing import SigningIdentity
+from provider_core.api import ProviderAPI
+from provider_core.transport import HttpResponse
 from provider_fixtures import ProviderCase, ScriptedEndpoint
 from wire import ElucidationBatchResult, ModelFailure
 
@@ -30,6 +37,133 @@ def settings(*, allow_external: bool = True) -> ReportingSettings:
             "diagnostics": {"operator": operator_categories},
         }
     )
+
+
+class JobHistoryAPI:
+    """Admit the SDK API adapter against two fixed local Jobs."""
+
+    exchange_seconds = 1
+    retirement_seconds = 1
+    retirement_confirmed = True
+    pending_owner = None
+
+    def __init__(self, identity, provider_ref, analysis_kind_ref, inputs):
+        self.identity = identity
+        self.origin = identity.origin
+        self.provider_ref = provider_ref
+        self.analysis_kind_ref = analysis_kind_ref
+        self.inputs = inputs
+        self.started = {}
+        self.calls = []
+
+    def new_api(self):
+        """Return a real SDK API client over this deterministic wire responder."""
+
+        return ProviderAPI(self.identity, self, expected_topology="dev-local")
+
+    async def exchange(self, request, *, maximum_bytes, owner=None):
+        """Return only the fixed Hello, feed, input and Attempt responses."""
+        path = request.url.path
+        query = parse_qs(request.url.query.decode("ascii"))
+        body = json.loads(request.content) if request.content else {}
+
+        self.calls.append((request.method, path, body))
+
+        if path == "/provider/v1/hello":
+            response = {
+                "schema_id": "nmr.provider.hello_response.v1",
+                "provider_ref": self.provider_ref,
+                "accepted_at": "2026-12-04T00:00:00Z",
+            }
+        elif path == "/provider/v1/jobs":
+            selected_kind = query["analysis_kind_ref"][0]
+
+            response = {
+                "schema_id": "nmr.provider.jobs.list.response.v1",
+                "analysis_kind_ref": selected_kind,
+                "has_provider_execution_attempt": False,
+                "jobs": [
+                    {
+                        "job_ref": job_ref,
+                        "analysis_kind_ref": selected_kind,
+                        "input_schema_id": "nmr.job.specification.text.v1",
+                        "input_fingerprint": "sha256:" + sha256(raw).hexdigest(),
+                        "input_byte_length": len(raw),
+                        "created_at": "2026-12-04T00:00:00Z",
+                    }
+                    for (job_ref, raw) in self.inputs.items()
+                    if job_ref not in self.started
+                ],
+                "next_cursor": None,
+            }
+        elif path.startswith("/provider/v1/jobs/"):
+            job_ref = path.split("/")[-2]
+            raw = self.inputs[job_ref]
+
+            response = {
+                "schema_id": "nmr.provider.job_input.read.response.v1",
+                "job_ref": job_ref,
+                "input_schema_id": "nmr.job.specification.text.v1",
+                "input_fingerprint": "sha256:" + sha256(raw).hexdigest(),
+                "input_byte_length": len(raw),
+                "canonical_input_base64": b64encode(raw).decode("ascii"),
+            }
+        elif path.endswith("/execution-attempts/start"):
+            job_ref = body["job_ref"]
+            attempt_ref = "execution_attempt:sha256:" + sha256(job_ref.encode()).hexdigest()
+            self.started[job_ref] = attempt_ref
+
+            response = {
+                "schema_id": "nmr.provider.execution_attempt_start_response.v1",
+                "execution_attempt_ref": attempt_ref,
+                "job_ref": job_ref,
+                "analysis_kind_ref": self.analysis_kind_ref,
+                "provider_ref": self.provider_ref,
+                "state": "in_progress",
+                "started_at": "2026-12-04T00:00:00Z",
+                "replayed": False,
+            }
+        elif path.endswith("/progress"):
+            response = {
+                "schema_id": "nmr.provider.execution_attempt_progress_response.v1",
+                "execution_attempt_ref": path.split("/")[-2],
+                "phase": body["phase"],
+                "condition_code": body["condition_code"],
+                "updated_at": "2026-12-04T00:00:00Z",
+            }
+        elif path.startswith("/provider/v1/execution-attempts/"):
+            attempt_ref = path.rsplit("/", 1)[1]
+            job_ref = next(job for (job, reference) in self.started.items() if reference == attempt_ref)
+
+            response = {
+                "schema_id": "nmr.provider.execution_attempt_read_response.v1",
+                "execution_attempt_ref": attempt_ref,
+                "job_ref": job_ref,
+                "state": "in_progress",
+                "job_state": "open",
+            }
+        else:
+            raise AssertionError(f"Unexpected API request: {request.method} {path}")
+
+        encoded = json.dumps(response).encode()
+
+        if len(encoded) > maximum_bytes:
+            raise AssertionError("Fixture response exceeded the SDK byte allowance")
+
+        return HttpResponse(
+            200,
+            (
+                (b"content-type", b"application/json"),
+                (b"cache-control", b"no-store"),
+                (b"nmr-api-topology", b"dev-local"),
+            ),
+            encoded,
+        )
+
+    async def retire(self, *, owner=None):
+        """Satisfy the bounded transport retirement protocol."""
+
+        return None
 
 
 class SessionReportingTests(ProviderCase):
@@ -224,6 +358,222 @@ class SessionReportingTests(ProviderCase):
         self.assertIn(explanation, str(successor.requests[1]))
         self.assertTrue(first.retirement_confirmed)
         self.assertTrue(successor.retirement_confirmed)
+
+    async def test_job_service_keeps_report_in_one_job_then_starts_next(self) -> None:
+        """Read the report within its Session before handing off a failed Job."""
+        import asyncio
+        from contextlib import AsyncExitStack
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+
+        from cryptography.hazmat.primitives import serialization
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+        from provider_core.api_config import ApiPublicationMaterial
+        from provider_core.attempt_record import TerminalOperation
+        from provider_core.delivery_client import DeliveryEndpoint
+        from provider_core.delivery_store import DeliveryQueue, QueueLimits
+        from provider_core.execution import ConditionRecovery, ObservationRecovery
+        from provider_core.interpreter_settings import ManagedInterpreter
+        from provider_core.job_service import HostFailurePolicy, JobOffering, JobService, JobServicePolicy
+        from provider_core.ownership import LiveAttemptLimits
+        from provider_core.shared_delivery_client import SharedDeliveryClient
+        from provider_core.shared_delivery_ipc import SharedDeliveryInbox, SharedDeliverySocket
+        from provider_core.validation.upstream.nmr.v1.attempt_request import read_complete_body, read_fail_body
+        from provider_core.validation.upstream.nmr.v1.hello import AnalysisOffering
+
+        explanation = "The source does not state a carbon count."
+        inputs = {"job:refusal": b"Explain this proton spectrum."}
+        acknowledgements = []
+        failures = []
+        stopped = asyncio.Event()
+        kind = "chefnmr2"
+        provider_ref = "provider:chefnmr2"
+        origin = "https://api.example.test"
+        identity = SigningIdentity(origin, "credential:fixture", Ed25519PrivateKey.generate())
+
+        api = JobHistoryAPI(identity, provider_ref, kind, inputs)
+        started = api.started
+        api_calls = api.calls
+
+        private_key = identity.private_key
+
+        credential = (
+            json
+            .dumps(
+                {
+                    "schema_id": "nmr.provider.private_signing_credential.v1",
+                    "profile": "dev-local",
+                    "principal_ref": provider_ref,
+                    "credential_ref": identity.credential_ref,
+                    "algorithm": "ed25519",
+                    "public_key_spki_der_b64": b64encode(
+                        private_key
+                        .public_key()
+                        .public_bytes(
+                            serialization.Encoding.DER,
+                            serialization.PublicFormat.SubjectPublicKeyInfo,
+                        )
+                    ).decode("ascii"),
+                    "private_key_pkcs8_pem": private_key
+                    .private_bytes(
+                        serialization.Encoding.PEM,
+                        serialization.PrivateFormat.PKCS8,
+                        serialization.NoEncryption(),
+                    )
+                    .decode("ascii"),
+                },
+                sort_keys=True,
+                separators=(",", ":"),
+            )
+            .encode()
+            + b"\n"
+        )
+
+        publication = ApiPublicationMaterial(origin, "dev-local", "dev-local", provider_ref, 1, 1, credential, None)
+        reporting = settings()
+        refusal_endpoint = ScriptedEndpoint([("report_interpretation_problem", {"explanation": explanation})])
+
+        successor_endpoint = ScriptedEndpoint(
+            [
+                ("read_interpretation_records", {"records": [{"ref": "record-1"}]}),
+                ("report_interpretation_problem", {"explanation": "The source still omits the carbon count."}),
+            ]
+        )
+
+        (host, science) = await self.use_scientific_call()
+
+        async def observe_exit(*, wait_seconds):
+            await asyncio.wait_for(stopped.wait(), timeout=wait_seconds)
+
+        host.observe_exit = observe_exit
+
+        def new_session():
+            first_job = ("opened" not in new_session.__dict__)
+            new_session.opened = True
+
+            def new_interpreter(*, reporting):
+                if not first_job:
+                    raise AssertionError("The next typed Job must not initialize an interpreter")
+
+                return ManagedInterpreter(
+                    (refusal_endpoint, successor_endpoint),
+                    interpretation_budget_seconds=5,
+                    reject_combined_messages_and_tools_over_bytes=32768,
+                    end_model_visit_after_turns=4,
+                    end_model_visit_after_rejections=3,
+                    total_http_attempts_per_turn=1,
+                    connection_timeout_seconds=1,
+                    retain_history_up_to_bytes=32768,
+                    retain_history_up_to_records=8,
+                    secrets=(),
+                    reporting=reporting,
+                )
+
+            return Session(self.provider, new_interpreter=new_interpreter, load_reporting=lambda: reporting)
+
+        def accepted(item):
+            if item.job_ref == "job:refusal":
+                self.assertIs(TerminalOperation.FAIL, item.operation)
+
+                (code, _message, diagnostic) = read_fail_body(
+                    item.body,
+                    execution_attempt_ref=item.execution_attempt_ref
+                )
+
+                self.assertEqual(FailureCode.INTERPRETATION_FAILED.value, code)
+                self.assertIsNotNone(diagnostic)
+                acknowledgements.append((item.job_ref, item.execution_attempt_ref, "fail"))
+                inputs["job:next"] = b'{"formula":"CH4","peaks":{"h":[[1,4,"s"]]}}'
+            else:
+                self.assertEqual("job:next", item.job_ref)
+                self.assertIs(TerminalOperation.COMPLETE, item.operation)
+                (_, result) = read_complete_body(item.body, execution_attempt_ref=item.execution_attempt_ref)
+
+                self.assertTrue(result)
+                acknowledgements.append((item.job_ref, item.execution_attempt_ref, "complete"))
+                stopped.set()
+
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary)
+
+            (root / "queue").mkdir(mode=0o700)
+
+            async with AsyncExitStack() as owners:
+                queue = DeliveryQueue(root / "queue", limits=QueueLimits(8, 1048576, 8, 1048576))
+
+                owners.callback(queue.close)
+                socket_path = root / "delivery.sock"
+
+                inbox = SharedDeliveryInbox(
+                    queue,
+                    SharedDeliverySocket(socket_path, None),
+                    request_seconds=2,
+                    on_accepted=accepted,
+                    on_failure=lambda cause, _context: failures.append(cause),
+                )
+
+                await inbox.start()
+                owners.push_async_callback(inbox.close)
+
+                announcement = AnalysisOffering(kind, "ChefNMR2 history handoff")
+
+                service = JobService(
+                    provider_ref=provider_ref,
+                    offerings=(JobOffering(announcement, host, "chefnmr2", "fixture", new_session),),
+                    host_failure_policy=HostFailurePolicy.STOP,
+                    limits=LiveAttemptLimits(4, 1048576, 16777216, 16777216),
+                    display_name="ChefNMR2",
+                    description="Fixture provider",
+                    policy=JobServicePolicy(0.01, 3600, 0.01, 0.01, 2),
+                    allowed_job_states=frozenset({"open"}),
+                    delivery_retry_initial_seconds=0.01,
+                    delivery_retry_max_seconds=0.02,
+                    observation_recovery=ObservationRecovery(5, 1, JobService.retry_notice, JobService.recovery_notice),
+                    condition_recovery=ConditionRecovery(5, 1, JobService.retry_notice, JobService.recovery_notice),
+                    new_hello_retry_policy=lambda _api: lambda failure: (
+                        _
+                        for _ in ()
+                    ).throw(failure),
+                    on_hello_accepted=None,
+                    pre_start_delay_seconds=None,
+                    new_api=api.new_api,
+                    new_delivery=lambda: SharedDeliveryClient(
+                        DeliveryEndpoint(origin, provider_ref, socket_path),
+                        publication,
+                        exchange_seconds=1,
+                        retirement_seconds=1,
+                    ),
+                    stopping=stopped,
+                    execution_stopping=stopped,
+                    diagnostic_secrets=(),
+                    reporting=reporting,
+                )
+
+                try:
+                    async with asyncio.timeout(5):
+                        await service.serve()
+                except TimeoutError:
+                    self.fail(
+                        f"The next Job did not settle; {acknowledgements=}; {started=}; "
+                        f"{api_calls[-10:]=}; {inputs=}; {failures=}"
+                    )
+
+                self.assertEqual(["job:refusal", "job:next"], [receipt[0] for receipt in acknowledgements])
+                self.assertEqual(["fail", "complete"], [receipt[2] for receipt in acknowledgements])
+                self.assertEqual(2, len({receipt[1] for receipt in acknowledgements}))
+                self.assertEqual(1, len(refusal_endpoint.requests))
+                self.assertEqual(2, len(successor_endpoint.requests))
+                initial_successor = json.dumps(successor_endpoint.requests[0])
+                history_read = json.dumps(successor_endpoint.requests[1])
+
+                self.assertNotIn(explanation, initial_successor)
+                self.assertIn("unverified_interpretation_problem", initial_successor)
+                self.assertIn(explanation, history_read)
+                self.assertTrue(refusal_endpoint.retirement_confirmed)
+                self.assertTrue(successor_endpoint.retirement_confirmed)
+                self.assertTrue(service.shutdown_ready)
+                self.assertEqual(1, science.calls)
+                self.assertEqual([], failures)
 
     async def test_configured_secret_is_not_retained_or_sent_to_successor(self) -> None:
         configured_key = "known-interpreter-key"
