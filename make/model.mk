@@ -1,13 +1,12 @@
 .PHONY: antlr/acquire antlr/prepare
-antlr/acquire: ## Acquire pinned Wheelhouse, ANTLR source and locked build dependencies.
-	@$(operator_inputs); pool=$$(choose WHEELHOUSE); proxy=$$(choose PROXY_URL); select_docker; \
-	PYTHONPATH="$(REPOSITORY_ROOT)" $(HOST_PYTHON) -m make.prepare_antlr acquire --host "$$docker_host" --pool "$$pool" --proxy "$$proxy"
-
-antlr/prepare: ## Build ANTLR offline and retain a private wheel, metadata and receipt.
-	@$(operator_inputs); pool=$$(choose WHEELHOUSE); select_docker; \
-	PYTHONPATH="$(REPOSITORY_ROOT)" $(HOST_PYTHON) -m make.prepare_antlr prepare --host "$$docker_host" --pool "$$pool"
+antlr/acquire: ## Acquire the pinned source archive and complete locked ANTLR backend through NETWORK_INTERFACE.
+	@$(provider_inputs); pool=$$(choose WHEELHOUSE); route=$$(choose_network_interface "$$NETWORK_INTERFACE_INPUT" "$$NETWORK_INTERFACE_INPUT_ORIGIN"); \
+	exec bash "$(REPOSITORY_ROOT)/make/prepare_antlr.sh" acquire "$$NMR_SELECTED_DOCKER_ENDPOINT" "$$pool" "$$route"
+antlr/prepare: ## Reuse or prepare the pinned ANTLR source with the complete offline backend.
+	@$(provider_inputs); pool=$$(choose WHEELHOUSE); \
+	exec bash "$(REPOSITORY_ROOT)/make/prepare_antlr.sh" prepare "$$NMR_SELECTED_DOCKER_ENDPOINT" "$$pool" none
 
 .PHONY: test/model
-test/model: ## Run real inference and SDK batch tests; requires DEPLOYMENT and DOCKER_CONTEXT.
-	@$(operator_inputs); deployment=$$(choose DEPLOYMENT '$(DEPLOYMENTS)'); select_docker; \
-	PYTHONPATH="$(REPOSITORY_ROOT)" $(HOST_PYTHON) -m make.runtime "$@" --host "$$docker_host" --deployment "$$deployment"
+test/model: ## Qualify cold/warm inference and ordered SDK batches for the selected deployment and image profile.
+	@$(provider_inputs); deployment=$$(choose DEPLOYMENT); profiles=$$($(provider_profiles)); profile=$$(choose PROFILE "$$profiles"); \
+	exec bash "$(REPOSITORY_ROOT)/make/model.sh" "$$NMR_SELECTED_DOCKER_ENDPOINT" "$$deployment" "$$profile"

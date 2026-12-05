@@ -40,7 +40,7 @@ def main():
         '--no-deps',  # Use only the lock's complete dependency selection.
         '--require-hashes',  # Reverify the selected wheel bytes at installation.
         '-r',  # Read Wheelhouse's hashed installation projection.
-        '/inputs/build-install.txt',  # Use paths into the captured backend wheels.
+        '/scratch/build-install.txt',  # Use paths into the captured backend wheels.
     )
 
     output = Path('/scratch/prepared')
@@ -53,7 +53,7 @@ def main():
         '--no-index',  # Refuse package index access during source preparation.
         '--no-deps',  # Build only the explicitly pinned source archive.
         '--no-build-isolation',  # Use the installed locked backend without downloads.
-        '/inputs/antlr4-python3-runtime-4.9.3.tar.gz',  # Read the verified source snapshot.
+        '/stage/antlr4-python3-runtime-4.9.3.tar.gz',  # Read the verified source snapshot.
         '--wheel-dir',  # Retain the output wheel in this run's private scratch.
         str(output),  # Let the host publish the complete result after success.
     ]

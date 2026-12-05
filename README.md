@@ -27,21 +27,14 @@ make upstream/init
 
 CONTEXT=local
 WHEELHOUSE="$HOME/.cache/chefnmr2/wheelhouse"
-PROXY_URL=none
+NETWORK_INTERFACE=wlp10s0
 mkdir -p "$WHEELHOUSE"
 ```
 
-`PROXY_URL=none` selects direct artifact downloads; otherwise use an HTTP,
-SOCKS5 or SOCKS5h URL with its port. Image pulls independently use the Docker
-engine's proxy. A loopback proxy on a rootless engine needs Docker 29.5+ with
-RootlessKit's detached network namespace. Failed proxy connections do not fall
-back to direct access. Pass Make inputs explicitly as below; omitted inputs
-prompt on a terminal, and environment variables alone do not select them.
-Docker contexts, build profiles and deployments are shown as numbered choices.
-Interactive wheelhouse prompts suggest caches from the five most recent successful
-operation outputs; type a number or a new path. Proxy URLs are never retained.
-Build profiles with the most recently completed successful builds appear first;
-the configured profile list remains authoritative.
+`NETWORK_INTERFACE` selects the WLAN used for public source, tool and base
+acquisition. Pass it explicitly to online commands. The shared owner binds the
+route and selected Docker store; omitted inputs prompt on a terminal. Environment
+variables alone do not select a profile, pool, engine or deployment.
 
 **Build the CPU images.** First pull the pinned external images, then acquire
 independent Wheelhouse tooling and locked wheel dependencies. Builds run
@@ -50,27 +43,27 @@ offline; each subshell stops on failure.
 ```bash
 (
   set -euo pipefail
-  make images/pull DOCKER_CONTEXT="$CONTEXT"
+  make images/acquire DOCKER_CONTEXT="$CONTEXT" NETWORK_INTERFACE="$NETWORK_INTERFACE"
 
-  make wheelhouse/acquire DOCKER_CONTEXT="$CONTEXT" \
-      WHEELHOUSE="$WHEELHOUSE" PROXY_URL="$PROXY_URL"
+  make packages/tool PROFILE=provider DOCKER_CONTEXT="$CONTEXT" \
+      WHEELHOUSE="$WHEELHOUSE" NETWORK_INTERFACE="$NETWORK_INTERFACE"
   for profile in provider worker-cpu weights-sanitize; do
-    make acquire PROFILE="$profile" DOCKER_CONTEXT="$CONTEXT" \
-        WHEELHOUSE="$WHEELHOUSE" PROXY_URL="$PROXY_URL"
+    make packages/acquire PROFILE="$profile" DOCKER_CONTEXT="$CONTEXT" \
+        WHEELHOUSE="$WHEELHOUSE" NETWORK_INTERFACE="$NETWORK_INTERFACE"
     make build PROFILE="$profile" DOCKER_CONTEXT="$CONTEXT" \
         WHEELHOUSE="$WHEELHOUSE"
   done
 )
 ```
 
-`project.mk` exports the repository's image namespace for Make workflows.
-`compose/images.yaml` declares the pinned Python bases, curl downloader and local
-builds. Bake uses its build definitions; `images/pull` uses Compose to pull only
-the prebuilt inputs. It needs no wheelhouse or `PROXY_URL`; Docker uses its engine
-proxy. It does not build application images or acquire the uv tool used only for
-lock regeneration.
+`Makefile` declares the image namespace. `compose/images.yaml` is the single
+image and environment declaration; each `x-package` references the actual project
+and complete `wheelhouse.lock`. Shared package/build owners derive the resolver,
+installation environment and source capture. Builds require no GPU hardware.
 
-A new checkout uses the checked-in locks; do not regenerate them for setup.
+The source-cutover branch carries renamed historical selections. Issue complete
+locks with the shared resolver before candidate build/qualification. A released
+qualified checkout then uses its issued locks without setup-time re-resolution.
 Acquisition verifies artifact hashes, and builds fail on missing inputs or stale
 locks. The shared acquisition bootstrap is included in the checkout.
 
@@ -81,7 +74,7 @@ image is pulled if missing; sanitization and verification run offline.
 ```bash
 (
   set -euo pipefail
-  make weights/download DOCKER_CONTEXT="$CONTEXT" PROXY_URL="$PROXY_URL"
+  make weights/download DOCKER_CONTEXT="$CONTEXT" NETWORK_INTERFACE="$NETWORK_INTERFACE"
   make weights/sanitize DOCKER_CONTEXT="$CONTEXT"
   make weights/verify DOCKER_CONTEXT="$CONTEXT"
 )
@@ -111,10 +104,10 @@ an isolated Compose project, share checkpoints read-only, and retire the model
 session when stdin closes. One input line produces one JSON batch reply.
 
 ```bash
-make check DOCKER_CONTEXT="$CONTEXT"
+make test/provider DOCKER_CONTEXT="$CONTEXT"
 printf '%s\n' '{"requests":[{"formula":"CH4","peaks":{"h":[[1.0,4,"s"]]}}]}' |
   make manual DEPLOYMENT=localhost DOCKER_CONTEXT="$CONTEXT"
-make test/model DEPLOYMENT=localhost DOCKER_CONTEXT="$CONTEXT"
+make test/model PROFILE=worker-cpu DEPLOYMENT=localhost DOCKER_CONTEXT="$CONTEXT"
 ```
 
 The model test checks cold/warm morphine inference requesting ten draws, ordered
@@ -122,21 +115,19 @@ SDK batches requesting eight draws per entry, scientific validity and retirement
 Sample budgets apply to the whole ensemble and round up to an equal positive
 number of draws per checkpoint. Results and timings
 go to stdout, progress goes to stderr, and a failed check returns a nonzero exit
-status. Redirect output when a saved test log is useful. Test projects are
-removed on completion or failure.
+status. The shared operation retains private logs and joins all test workers before
+publishing success or failure; uncertain effects remain retained.
 
-**GPU:** `make gpu/check` requires the host driver to enumerate an NVIDIA GPU
-with `nvidia-smi`; it starts no containers. `make build PROFILE=worker-cuda`
-runs that same check before selecting build inputs or contacting Docker.
-`ASSUME_GPU` defaults to `0` and is accepted only on the Make command line.
-For an intentional CUDA cross-build, pass `ASSUME_GPU=1` to skip the probe;
-the command reports that override. This checks host GPU presence, not CUDA
-execution or model correctness.
+**GPU:** CUDA image construction uses the same package and build owner. Device
+requests belong to actual execution and deployment. There is no build-time GPU
+probe or bypass flag. The Python 3.14/current SDK CUDA intent must be resolved
+and scientifically qualified before activation; a renamed historical lock is
+not an installed-environment qualification.
 
-Build `worker-cuda` instead of `worker-cpu`; `images/pull` includes its
+Build `worker-cuda` instead of `worker-cpu`; `images/acquire` includes its
 Python base. `deployments/nmr-dapp32-com` selects one Ada GPU by UUID and uses
 `cuda:0` inside the worker. On another host, select its GPU explicitly. Run
-`make test/model DEPLOYMENT=nmr-dapp32-com DOCKER_CONTEXT="$CONTEXT"` to exercise
+`make test/model PROFILE=worker-cuda DEPLOYMENT=nmr-dapp32-com DOCKER_CONTEXT="$CONTEXT"` to exercise
 that deployment's images and device.
 
 ## API deployment
@@ -194,7 +185,7 @@ the API configuration, test the built images, then start them. Use
 ```bash
 make config DEPLOYMENT=localhost DOCKER_CONTEXT="$CONTEXT" &&
 make test/provider DOCKER_CONTEXT="$CONTEXT" &&
-make test/model DEPLOYMENT=localhost DOCKER_CONTEXT="$CONTEXT" &&
+make test/model PROFILE=worker-cpu DEPLOYMENT=localhost DOCKER_CONTEXT="$CONTEXT" &&
 make up DEPLOYMENT=localhost DOCKER_CONTEXT="$CONTEXT" &&
 make status DEPLOYMENT=localhost DOCKER_CONTEXT="$CONTEXT"
 ```
@@ -307,15 +298,15 @@ are removed. Host-source updates and runtime SDK wheel upgrades use separate
 release pins; changing the host pin does not update running providers.
 
 For dependency changes, edit `builds/<profile>/pyproject.toml`, then run
-`make lock` with explicit `PROFILE`, `WHEELHOUSE`, `DOCKER_CONTEXT` and `PROXY_URL`.
-`make prepare` with the same inputs acquires exact declared SDK, Torch and
+`make packages/lock` with explicit `PROFILE`, `WHEELHOUSE`, `DOCKER_CONTEXT` and `NETWORK_INTERFACE`.
+`make packages/prepare` with the same inputs acquires exact declared SDK, Torch and
 prepared dependency wheels before locking when their bytes are missing locally.
 Preparation verifies real wheel metadata without resolving dependencies.
 Wheelhouse resolves one complete wheel-only lock under the role's pinned Python
 interpreter. The SDK wheel is pinned independently in each SDK role; its release
 installation locks do not constrain consumer resolution. Acquisition and builds
-reject a lock whose recorded declaration digest differs from the current `pyproject.toml`; regenerate it with `make lock`. Normal builds
-verify `builds/<profile>/pylock.toml` offline, ask Wheelhouse to render hashed wheel
+reject a lock whose recorded declaration digest differs from the current `pyproject.toml`; regenerate it with `make packages/lock`. Normal builds
+verify `builds/<profile>/wheelhouse.lock` offline, ask Wheelhouse to render hashed wheel
 paths, and install that complete selection without dependency resolution.
 
 Provider composition uses the SDK's standard dataclass batch adapter, typed
@@ -347,8 +338,19 @@ Prompts and offering text live in `containers/provider/prompts/` and
 | Host operator workflows and offline deployment parsing (Docker Compose CLI and util-linux `script`; no engine) | `make test/operator` |
 | Model binding and checkpoint admission in the built CPU worker image | `make test/unit DOCKER_CONTEXT="$CONTEXT"` |
 | Provider behavior with real SDK and controlled science/HTTP | `make test/provider DOCKER_CONTEXT="$CONTEXT"` |
-| Real inference and SDK batches on the selected deployment | `make test/model DEPLOYMENT=localhost DOCKER_CONTEXT="$CONTEXT"` |
+| Real inference and SDK batches on the selected deployment | `make test/model PROFILE=worker-cpu DEPLOYMENT=localhost DOCKER_CONTEXT="$CONTEXT"` |
 
 The operator, unit and provider targets accept `/normative` or `/adversarial`
 for one category. `tests/model/` supplies the scientific cases and checker used
 by `make test/model`.
+
+
+The authored infrastructure cutover is source-only until the candidate shared
+bootstrap distribution and complete environment locks are qualified. Ordinary
+resolution must issue the new locks; no generated resolution was hand-written.
+Use `make packages/tool`, `make packages/prepare`, `make packages/lock`,
+`make packages/acquire`, `make packages/check` and `make build` with literal
+`PROFILE`, `WHEELHOUSE`, `DOCKER_CONTEXT` and (for online actions)
+`NETWORK_INTERFACE` selections. `packages/stage` and `packages/apply STAGE=...`
+provide review of one exact retained selection. Runtime and numerical acceptance
+remain separate from authored-source completion.

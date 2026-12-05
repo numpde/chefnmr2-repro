@@ -25,7 +25,7 @@ services:
             capabilities: [gpu]
 configs:
   deployment_provider:
-    file: deployments/nmr-dapp32-com/provider.toml
+    file: deployments/nmr-dapp32-com/config/provider.toml
 volumes:
   checkpoints:
     external: true

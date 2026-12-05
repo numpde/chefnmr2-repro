@@ -1,5 +1,12 @@
 # Only the isolated model test project receives public test inputs.
 services:
+  manual:
+    volumes:
+      - type: bind
+        source: tests/model
+        target: /tests/model
+        read_only: true
+        bind: {create_host_path: false}
   worker:
     configs:
       - source: deployment_provider
@@ -12,6 +19,12 @@ services:
         target: /tests/model
         read_only: true
         bind: {create_host_path: false}
+      - type: bind
+        source: "${MODEL_REPLIES:?Select the retained ordered-batch client output}"
+        target: /batch-replies.jsonl
+        read_only: true
+        bind: {create_host_path: false}
+
 configs:
   checkpoint_manifest:
     file: model/checkpoints.sha256
