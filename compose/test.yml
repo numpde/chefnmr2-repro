@@ -21,12 +21,34 @@ x-provider: &provider
       read_only: true
       bind: {create_host_path: false}
 x-unit: &unit
-  extends:
-    file: compose/test-unit.yaml
-    service: binding
   image: "${TEST_IMAGE:?Select the exact built worker image}"
   user: "${TEST_UID:?}:${TEST_GID:?}"
-services:
+  pull_policy: never
+  entrypoint: [python]
+  network_mode: none
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  pids_limit: 64
+  cpus: 1
+  mem_limit: 1g
+  tmpfs: ["/tmp:rw,nosuid,nodev,noexec,size=64m"]
+  environment:
+    PROVIDER_CORE_IN_CONTAINER: "1"
+    PYTHONPATH: /tests/unit:/opt/inference:/opt/sanitize
+  volumes:
+    - type: bind
+      source: tests/unit
+      target: /tests/unit
+      read_only: true
+      bind: {create_host_path: false}
+    # Generate prepared fixtures; the binding and wire types come from the image.
+    - type: bind
+      source: containers/weights-sanitize/sanitize.py
+      target: /opt/sanitize/sanitize.py
+      read_only: true
+      bind: {create_host_path: false}
+x-test-suites: &test-suites
   provider-normative:
     <<: *provider
     command: [-B, /shared-test-suite.py, /tests/provider/normative, --top-level, /tests/provider/normative, --pattern, "${TEST_PATTERN:?}", --workers, "${TEST_WORKERS:?}"]
@@ -39,3 +61,6 @@ services:
   unit-adversarial:
     <<: *unit
     command: [-B, /shared-test-suite.py, /tests/unit/adversarial, --top-level, /tests/unit/adversarial, --pattern, "${TEST_PATTERN:?}", --workers, "${TEST_WORKERS:?}"]
+
+# Normalize runtime grants from the same suites while retaining their metadata.
+services: *test-suites
