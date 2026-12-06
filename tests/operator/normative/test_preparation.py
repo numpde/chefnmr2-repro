@@ -5,8 +5,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
 
-from make.prepare_antlr import preparation, verify_retained
-from make.bootstrap.acquisition.tools.work import allocate_run, complete_run, read_record, write_record
+from hub.work import allocate_run, complete_run, read_record, write_record
+from make.prepare_antlr import capture_source, preparation, verify_retained
 
 
 class PreparationTests(TestCase):
@@ -21,6 +21,26 @@ class PreparationTests(TestCase):
         self.source = {'name': 'source.tar.gz', 'sha256': hashlib.sha256(self.source_bytes).hexdigest()}
         self.endpoint = 'unix:///selected-engine.sock'
 
+    def test_capture_uses_the_retained_transfer_adapter(self) -> None:
+        """Acquire with captured hub bytes without a provider-local source tree."""
+        operation_run = self.repository_root / 'attempt'
+        captured_inputs = operation_run / 'inputs'
+        retained_adapter = captured_inputs / 'hub/acquisition_tool/adapters/public_release.py'
+
+        retained_adapter.parent.mkdir(parents=True)
+        retained_adapter.write_bytes(b'retained transfer owner')
+
+        for relative_name in ('builds/antlr/source.json', 'containers/antlr/prepare.py'):
+            domain_input = self.repository_root / relative_name
+
+            domain_input.parent.mkdir(parents=True)
+            domain_input.write_bytes(b'exact domain input')
+
+        capture_source(repository_root=self.repository_root, operation_run=operation_run)
+
+        self.assertEqual(b'retained transfer owner', (captured_inputs / 'public_release.py').read_bytes())
+        self.assertFalse((self.repository_root / 'make/bootstrap').exists())
+
     def candidate(self):
         operation_run = allocate_run(
             self.repository_root,
@@ -29,6 +49,7 @@ class PreparationTests(TestCase):
                 'profile': 'antlr',
                 'engine': self.endpoint,
                 'revision': 'a' * 40,
+                'dependencies': [],
             },
             'result.json',
         )

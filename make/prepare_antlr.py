@@ -9,8 +9,8 @@ import hashlib
 import json
 from pathlib import Path
 
-from make.bootstrap.acquisition.tools.image_build import copy_input, digest, export_wheels, wheel_destinations
-from make.bootstrap.acquisition.tools.work import NoRetainedOutput, latest_output, read_record, run_lock, write_record
+from hub.image_build import copy_input, digest, export_wheels, wheel_destinations
+from hub.work import NoRetainedOutput, latest_output, read_record, run_lock, write_record
 
 
 def verify_retained(destination: Path, identity: str, build_inputs: dict) -> dict:
@@ -47,7 +47,7 @@ def capture_source(*, repository_root: Path, operation_run: Path) -> None:
         copy_input(input_path=repository_root / relative_name, captured_path=captured_inputs / Path(relative_name).name)
 
     copy_input(
-        input_path=repository_root / 'make/bootstrap/acquisition/acquisition_tool/adapters/public_release.py',
+        input_path=captured_inputs / 'hub/acquisition_tool/adapters/public_release.py',
         captured_path=captured_inputs / 'public_release.py',
     )
 

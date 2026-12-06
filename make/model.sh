@@ -5,16 +5,17 @@ set -euo pipefail
 [[ $# == 3 ]] || exit 2
 root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)
 endpoint=$1 deployment=$2 image_profile=$3
-bundle=$root/make/bootstrap/acquisition
+bundle=${HUB_RELEASE_ROOT:?Run through make}
 export NMR_SELECTED_DOCKER_ENDPOINT=$endpoint
 source "$bundle/tools/container_operation.sh"
 operation_begin "$root" test "$image_profile/model" tests.json
 run=$operation_record_run
 operation_call --controller 'capture model qualification source' untimed stdio \
     bash -c 'trap "" HUP INT TERM; exec "$@"' bash \
-    python3 -I -S -B "$bundle/tools/image_build.py" source "$root" "$run"
+    python3 -I -S -B "$bundle/hub/image_build.py" source "$root" "$run"
 source_root=$run/inputs/repository
-export PYTHONPATH=$source_root
+export HUB_RELEASE_ROOT=$run/inputs/hub
+export PYTHONPATH=$source_root:$run/inputs/hub
 export MODEL_REPLIES=$run/logs/worker-2/stdout.log
 operation_call 'select model deployment' 30 stdio python3 -B -m make.deployment \
     compose-argv "$source_root" "$deployment" "$run/inputs/compose.argv" --extra-file compose/test-model.yaml

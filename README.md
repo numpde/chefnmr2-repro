@@ -279,14 +279,14 @@ hard links where available and otherwise copies selected files. Build steps
 mount these inputs read-only and install with
 `--no-index --no-deps --require-hashes`; BuildKit may cache those selected bytes.
 The shared pool is never sent as a build context. The base image bundles pip,
-and the [acquisition bootstrap](make/bootstrap/README.md) includes dependency
+and the authenticated host release includes dependency
 source and a pinned pip wheel. ANTLR is prepared separately and installed from
 its published wheel.
 
 Locking, image builds and ANTLR preparation require a local rootless Docker
 engine so writable operation scratch retains the checkout owner's identity.
 
-The verified host archive selected by [make/bootstrap/release.json](make/bootstrap/release.json)
+The verified host archive selected by [hub/release.json](hub/release.json)
 owns operation records, output suggestions and bounded cleanup. `make tmp/clean`
 and the existing daily timer use that archive directly. Model tests and manual
 runs remove their isolated Compose projects when they finish.

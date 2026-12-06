@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 import re
 
-from make.bootstrap.acquisition.tools.deployment import observed_service_images, service_probe, write_argv
+from hub.deployment import observed_service_images, service_probe, write_argv
 
 
 def compose_argv(root, deployment, *, api=False, project=None, extra_files=()):
@@ -82,8 +82,8 @@ def provider_probe(rendered_path, references_path, image_facts_path, prefix):
 def model_probes(*, rendered_path: Path, operation_run: Path, endpoint: str, image_profile: str) -> None:
     """Describe cold/warm, SDK runner, ordered batches and result validation."""
     import shlex
-    from make.bootstrap.acquisition.tools.image_build import selected_build_image
-    from make.bootstrap.acquisition.tools.work import read_record
+    from hub.image_build import selected_build_image
+    from hub.work import read_record
 
     rendered = read_record(rendered_path)
     captured_inputs = operation_run / 'inputs'
@@ -175,7 +175,7 @@ def model_probes(*, rendered_path: Path, operation_run: Path, endpoint: str, ima
 
 def manual_probe(*, rendered_path: Path, operation_run: Path) -> None:
     """Describe the real manual client and its isolated scientific runner."""
-    from make.bootstrap.acquisition.tools.work import read_record
+    from hub.work import read_record
 
     rendered = read_record(rendered_path)
     manual_service = rendered['services']['manual']

@@ -6,7 +6,7 @@ if [[ ${1-} == manual/config ]]; then
     manual_configuration=true
     set -- config "${@:2}"
 fi
-source "$root/make/bootstrap/acquisition/tools/deployment.sh"
+source "${HUB_RELEASE_ROOT:?Run through make}/tools/deployment.sh"
 deployment_compose_argv() {
     local root=$1 deployment=$2 output=$3
     local -a configuration_flags=(--api)

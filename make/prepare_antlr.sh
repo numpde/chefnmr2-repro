@@ -6,8 +6,8 @@ set -euo pipefail
 root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)
 action=$1 endpoint=$2 pool=$3 route=$4
 case $action in acquire|prepare) ;; *) exit 2 ;; esac
-bundle=$root/make/bootstrap/acquisition
-export NMR_SELECTED_DOCKER_ENDPOINT=$endpoint PYTHONPATH=$root
+bundle=${HUB_RELEASE_ROOT:?Run through make}
+export NMR_SELECTED_DOCKER_ENDPOINT=$endpoint PYTHONPATH=$root:$bundle
 source "$bundle/tools/package.sh"
 source "$bundle/tools/container_operation.sh"
 operation_begin --exclusive "$root" "antlr-$action" antlr result.json
@@ -22,6 +22,7 @@ print(json.loads(Path(sys.argv[1]).read_text())["services"]["python313"]["image"
 ' "$run/inputs/images.json" > "$run/inputs/antlr-base.txt"
 read -r antlr_base < "$run/inputs/antlr-base.txt"
 package_capture check "$root" "$pool" --project builds/antlr/pyproject.toml --base "$antlr_base"
+export PYTHONPATH=$root:$run/inputs/hub
 package_route=$route
 operation_call 'capture ANTLR domain inputs' 30 stdio python3 -B -m make.prepare_antlr capture "$root" "$run"
 if [[ $action == acquire ]]; then
