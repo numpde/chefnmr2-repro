@@ -135,7 +135,7 @@ def model_probes(*, rendered_path: Path, operation_run: Path, image_profile: str
         'worker',
         worker_image,
         captured_inputs / 'runner',
-        worker_service['command'],
+        None,
         scientific_mounts,
         include_devices=True,
     )
@@ -195,19 +195,12 @@ def manual_probe(*, rendered_path: Path, operation_run: Path) -> None:
         'worker',
         worker_image,
         operation_run / 'inputs/runner',
-        worker_service['command'],
+        None,
         worker_mounts,
         include_devices=True,
     )
 
-    service_probe(
-        rendered,
-        'manual',
-        provider_image,
-        operation_run / 'inputs/manual',
-        manual_service['command'],
-        manual_mounts
-    )
+    service_probe(rendered, 'manual', provider_image, operation_run / 'inputs/manual', None, manual_mounts)
 
 
 def main():
