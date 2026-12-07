@@ -79,25 +79,30 @@ def provider_probe(rendered_path, references_path, image_facts_path, prefix):
     service_probe(rendered, 'provider', observed_images['provider'], prefix, [*command, '--check-config'], mounts)
 
 
-def model_probes(*, rendered_path: Path, operation_run: Path, endpoint: str, image_profile: str) -> None:
+def model_probes(*, rendered_path: Path, operation_run: Path, image_profile: str) -> None:
     """Describe cold/warm, SDK runner, ordered batches and result validation."""
     import shlex
-    from hub.image_build import selected_build_image
     from hub.work import read_record
 
     rendered = read_record(rendered_path)
     captured_inputs = operation_run / 'inputs'
-    worker_image = read_record(captured_inputs / 'worker-image.json')
-    provider_image = read_record(captured_inputs / 'provider-image.json')
-    published_image = selected_build_image(operation_run.parents[1], image_profile, endpoint)
 
-    if not (published_image == worker_image['id']):
-        raise ValueError('Cannot qualify Chef model: the selected deployment worker differs from the published profile image')
+    observed_images = observed_service_images(
+        rendered,
+        references_path=captured_inputs / 'model-images.argv',
+        image_facts_path=captured_inputs / 'model-images.jsonl',
+    )
+
+    worker_image = observed_images['worker']
+    provider_image = observed_images['manual']
+    service_profiles = read_record(captured_inputs / 'image-selection/services.json')
+
+    if image_profile != service_profiles['worker']:
+        raise ValueError(f'Cannot qualify Chef model: selected {image_profile=} differs from deployment worker profile {service_profiles["worker"]!r}')
 
     worker_service = rendered['services']['worker']
     manual_service = rendered['services']['manual']
-    readonly_worker_mounts = [mount for mount in worker_service.get('volumes', []) if mount.get('read_only')]
-    scientific_mounts = [mount for mount in readonly_worker_mounts if mount['target'] != '/batch-replies.jsonl']
+    scientific_mounts = [mount for mount in worker_service.get('volumes', []) if mount.get('read_only')]
 
     readonly_manual_mounts = [
         mount
@@ -153,7 +158,7 @@ def model_probes(*, rendered_path: Path, operation_run: Path, endpoint: str, ima
         entrypoint='bash',
     )
 
-    batch_replies = "import json; from pathlib import Path; print(json.dumps([json.loads(line) for line in Path('/batch-replies.jsonl').read_text().splitlines()]))"
+    batch_replies = "import json, sys; print(json.dumps([json.loads(line) for line in sys.stdin]))"
 
     validation_command = (
         shlex.join(['python', '-B', '-c', batch_replies])
@@ -167,7 +172,7 @@ def model_probes(*, rendered_path: Path, operation_run: Path, endpoint: str, ima
         worker_image,
         captured_inputs / 'verify',
         ['-o', 'pipefail', '-c', validation_command],
-        readonly_worker_mounts,
+        scientific_mounts,
         entrypoint='bash',
         include_devices=True,
     )
@@ -230,7 +235,6 @@ def main():
 
     model.add_argument('rendered', type=Path)
     model.add_argument('operation_run', type=Path)
-    model.add_argument('endpoint')
     model.add_argument('image_profile')
     manual = commands.add_parser('manual-probe')
 
@@ -244,7 +248,6 @@ def main():
         model_probes(
             rendered_path=args.rendered,
             operation_run=args.operation_run,
-            endpoint=args.endpoint,
             image_profile=args.image_profile,
         )
     elif args.action == 'compose-argv':
