@@ -1,8 +1,9 @@
 {
   "inputs": {
-    "builds/worker-cpu/pyproject.toml": "47b88f95e15cf9ca243aa772638f392d1b310a49a41f0afdb4258f71a1342765"
+    "builds/worker-cpu/pyproject.toml": "ac3d607478e8715f885d60a273596051a99c62a02051111bef7818f15efb85a6"
   },
   "metadata": {
+    "1fdf86b6242f02afe310c1e092c9a480c60f594efeddf76c0f527eaa88e33e1d": "310db35f4193785b90ffd89bdce15378ce62abf237fb65512926d5f7eb28cb0d",
     "301241438c57936ef93f4243a94f2559022268bfcf9b375a9a72eb0f8db8358e": "d99c0f72a7ab84c924b734018a28a5001505fe0f96280c4462b864313edddb50",
     "387ab0bbea1ee7a196ea5b24eb007bad0242cc3127fe96713939942bc9e720d7": "d139d2b2726f277fe22152598eb8ff622e31d723a5afe021308d50e6cbb62647",
     "3f7b347782ab7e4cf4c798496ae3a82787d9f21ec12676a9c564355eeef8daa8": "c3eb8984172bedc8e056655e1419351f4497374a91b7b709dbc4a1340f50e1e9",
@@ -21,7 +22,6 @@
     "b8fb792ecc5f22f5324192a6ba30bacaeaa4ebdffbc27e777914ae3fe23035be": "d67769c6119c766605659f67ee3c74bff8c7c01cc2dfc8f1a7a3fc46caa14249",
     "bc210535442b39e1bf2805e0c7a17dfd6a4ace760c84c7f7d16245d23a6b1c39": "7306933907768b0098784e56dfd678242f52383ff3e35c10a4c150539393d6ec",
     "c458b6d084f9b935061bc36216e8a69a7e293a2f1e68bf956dcd9e6cbcd143f5": "03c3b415ed38d09faedc49360e930769b40c58f68585e6de00e2e4916a858d34",
-    "c5522592ff24f450b713dbf787eb9b51c2c4b479631ec036e84eb921f019d847": "35327c56031f0b6a95fd38778acdb76433e400e4f1930b2c50f835df4fbe8b25",
     "e091cc3e99d2141a0ba2847328f5479b05d94a6635cb96148ccb3f34671bd8f5": "b756c2fbfd5be05ac5bdb0ebca61f55618f30f633ed92d88a5687429313a7595",
     "e3fd2c13a7814cee3746340d8d7f8598a67f16a58bf47fb7f8793fab6efca1b0": "ffcf42a343af6ffc54ff9cc4c09cf9638cd73b131370f395abd11b630186c90c",
     "e91c2b1cbeae768c98752e67e717e283d68dae45717b41f2d91eaee648e37b7d": "dba7fdfe24e302f46bae562f55d66cc367c0618abae9894a1ebec93dc8f0e511",
@@ -246,16 +246,16 @@
         ]
       },
       {
-        "index": "https://raw.githubusercontent.com/numpde/nmr-provider-tools/9d162fe00d3ae5a5cf4a28d5903b8b1044929165/simple/provider-core.html",
+        "index": "https://raw.githubusercontent.com/numpde/nmr-provider-tools/caf2b4e238ce16f2335d958aefb9307bba5329f7/simple/provider-core.html",
         "name": "provider-core",
-        "version": "0.15.10",
+        "version": "0.17.8",
         "wheels": [
           {
             "hashes": {
-              "sha256": "c5522592ff24f450b713dbf787eb9b51c2c4b479631ec036e84eb921f019d847"
+              "sha256": "1fdf86b6242f02afe310c1e092c9a480c60f594efeddf76c0f527eaa88e33e1d"
             },
-            "name": "provider_core-0.15.10-py3-none-any.whl",
-            "url": "https://github.com/numpde/nmr-provider-tools/releases/download/v0.15.10/provider_core-0.15.10-py3-none-any.whl"
+            "name": "provider_core-0.17.8-py3-none-any.whl",
+            "url": "https://github.com/numpde/nmr-provider-tools/releases/download/v0.17.8/provider_core-0.17.8-py3-none-any.whl"
           }
         ]
       },
