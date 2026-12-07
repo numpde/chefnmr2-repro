@@ -13,7 +13,7 @@ source "$bundle/tools/image_build.sh"
 operation_begin "$root" test "$image_profile/model" tests.json
 run=$operation_record_run
 operation_call --controller 'capture model qualification source' untimed stdio \
-    bash -c 'trap "" HUP INT TERM; exec "$@"' bash \
+    bash -c 'trap "" HUP INT TERM; umask 022; exec "$@"' bash \
     python3 -I -S -B "$bundle/hub/image_build.py" source "$root" "$run"
 source_root=$run/inputs/repository
 export HUB_RELEASE_ROOT=$run/inputs/hub
