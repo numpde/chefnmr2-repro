@@ -99,7 +99,8 @@ class ProviderInterpreterConfigurationTests(unittest.IsolatedAsyncioTestCase):
                 return object()
 
             with (
-                patch.object(provider_main, "tomllib", SimpleNamespace(loads=lambda _text: deployment)),
+                patch.object(provider_main.ConfigurationSnapshot, "load",
+                             return_value=provider_main.ConfigurationSnapshot(deployment, b"fixture configuration")),
                 patch.object(
                     provider_main.ProviderClients,
                     "from_config",
