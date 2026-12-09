@@ -12,12 +12,8 @@ from provider_core.diagnostic_reporting import ReportingSettings
 from provider_core.diagnostic_text import configure_logging, DEFAULT_LOG_LEVEL
 from provider_core.startup_file import read_startup_file
 
-if __package__:
-    from model.wire import request_defaults
-    from .provider import open_provider
-else:
-    from wire import request_defaults
-    from provider import open_provider
+from wire import request_defaults
+from provider import open_provider
 
 
 async def main(*, config: pathlib.Path) -> None:

@@ -20,10 +20,7 @@ from provider_core.service_admission import ServiceAdmissionSettings
 from provider_core.shared_grants import SharedGrants
 from provider_core.validation.upstream.nmr.v1.hello import AnalysisOffering
 
-if __package__:
-    from .application import open_application, DISPLAY_NAME, CONSUMER_ID, input_pre_start_delay_seconds
-else:
-    from application import open_application, DISPLAY_NAME, CONSUMER_ID, input_pre_start_delay_seconds
+from application import open_application, DISPLAY_NAME, CONSUMER_ID, input_pre_start_delay_seconds
 
 
 def new_hello_retry_policy(api, *, retry_seconds):

@@ -38,14 +38,9 @@ from provider_core.interpreter import InterpretationFailed, InterpretationInputR
 from provider_core.payload import EncodedPayload, JsonDataclassCodec, PayloadRejected
 from provider_core.validation.errors import ValueRejected
 
-if __package__:
-    from model.wire import ElucidationRequest, ElucidationResult, ModelFailure, request_defaults
-    from .job_input import JobInput, interpret
-    from .provider import open_provider
-else:
-    from wire import ElucidationRequest, ElucidationResult, ModelFailure, request_defaults
-    from job_input import JobInput, interpret
-    from provider import open_provider
+from wire import ElucidationRequest, ElucidationResult, ModelFailure, request_defaults
+from job_input import JobInput, interpret
+from provider import open_provider
 
 
 log = logging.getLogger(__name__)

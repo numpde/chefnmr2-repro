@@ -12,10 +12,7 @@ from provider_core.interpreter import ModelReportedInterpretationProblem
 from provider_core.payload import PayloadRejected
 from provider_core.input_tool import InputToolDefinition
 
-if __package__:
-    from model.wire import Peaks
-else:
-    from wire import Peaks
+from wire import Peaks
 
 
 @dataclass
