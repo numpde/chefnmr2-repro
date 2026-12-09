@@ -6,11 +6,10 @@ from functools import partial
 import json
 import pathlib
 import sys
-import tomllib
 
+from provider_core.configuration import ConfigurationSnapshot
 from provider_core.diagnostic_reporting import ReportingSettings
 from provider_core.diagnostic_text import configure_logging, DEFAULT_LOG_LEVEL
-from provider_core.startup_file import read_startup_file
 
 from wire import request_defaults
 from provider import open_provider
@@ -20,7 +19,7 @@ async def main(*, config: pathlib.Path) -> None:
     """Read one JSON batch per line; keep the loaded model until stdin closes."""
 
     config = config.absolute()
-    deployment = tomllib.loads(read_startup_file(config, maximum_bytes=65536).decode("utf-8"))
+    deployment = ConfigurationSnapshot.load(config).document
     reporting = ReportingSettings.from_config(deployment)
 
     configure_logging(reporting.logging_level_name, namespaces=reporting.logging_namespaces)
