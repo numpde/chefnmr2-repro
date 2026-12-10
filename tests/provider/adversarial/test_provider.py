@@ -17,7 +17,7 @@ from nmr_diagnostics import DiagnosticCodec, DiagnosticError, Sensitive, Sensiti
 from provider_core.analysis import AnalysisFailure, AnalysisOutcomeUnresolved, AnalysisSuccess
 from provider_core.api_errors import ApiFailure
 from provider_core.chat_errors import ChatFailed
-from provider_core.hello_publisher import HelloPublisher
+from provider_core.hello_publisher import HelloPublisher, fixed_hello_retry_policy
 from provider_core.lifetime import ProviderLifetime
 from provider_core.payload import JsonDataclassCodec, PayloadRejected
 from provider_core.process_call import ProcessCall
@@ -52,7 +52,7 @@ class ProviderLifetimeTests(unittest.IsolatedAsyncioTestCase):
             description="fixture",
             offerings=lambda: (),
             stopping=asyncio.Event(),
-            retry_policy=provider_main.new_hello_retry_policy(api, retry_seconds=30),
+            retry_policy=fixed_hello_retry_policy(api, retry_seconds=30),
         )
 
         with self.assertRaises(ApiFailure) as caught:
@@ -104,7 +104,7 @@ class ProviderLifetimeTests(unittest.IsolatedAsyncioTestCase):
             description="fixture",
             offerings=lambda: snapshots[0],
             stopping=asyncio.Event(),
-            retry_policy=provider_main.new_hello_retry_policy(api, retry_seconds=30),
+            retry_policy=fixed_hello_retry_policy(api, retry_seconds=30),
         )
 
         async def retry_wait(seconds, *, minimum_delay_seconds):
@@ -573,7 +573,12 @@ class ProviderAdversarialTests(ProviderCase):
         self.assertEqual(replies.replies[1].diagnostic.occurrence, failure.diagnostic.occurrence)
         self.assertTrue(failure.diagnostic.locations)
         self.assertIn("elucidate_batch", render(failure.diagnostic, allowed=frozenset({Sensitivity.OPERATOR})))
-        self.assertNotIn("bad formula", render(failure.diagnostic, allowed=frozenset({Sensitivity.INPUT, Sensitivity.OPERATOR})))
+
+        self.assertNotIn(
+            "bad formula",
+            render(failure.diagnostic, allowed=frozenset({Sensitivity.INPUT, Sensitivity.OPERATOR}))
+        )
+
         self.assertIn("bad formula", render(failure.diagnostic, allowed=frozenset({Sensitivity.EXTERNAL})))
 
         self.assertEqual(
