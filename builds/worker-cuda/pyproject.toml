@@ -5,7 +5,7 @@ requires-python = "==3.14.10"
 dependencies = [
     "anyio==4.15.1",
     "pycparser==3.11",
-    "provider-core[api]==0.17.22",
+    "provider-core[api]==0.17.23",
     "nmr-diagnostics==0.1.3",
     "torch==2.10.0+cu130",
     "numpy==2.3.5",
@@ -25,6 +25,6 @@ index = "https://pypi.org/simple"
 [tool.wheelhouse.sources]
 # Chef publishes this prepared wheel independently of runtime images.
 antlr4-python3-runtime = {wheel = "https://github.com/numpde/chefnmr2-repro/releases/download/dependencies-antlr4-4.9.3-1/antlr4_python3_runtime-4.9.3-py3-none-any.whl", sha256 = "8513a7a1d31fe8a4b4a8d6285af8f7f9ecc863f47a8e4fe0fd28ca5c6d770835"}
-provider-core = {page = "https://raw.githubusercontent.com/numpde/nmr-provider-tools/11aa16f1024175293c78618518f9fa1eb271692d/simple/provider-core.html"}
+provider-core = {page = "https://raw.githubusercontent.com/numpde/nmr-provider-tools/0f9cf65a725710fe148f8e4192f355c45d99a4aa/simple/provider-core.html"}
 nmr-diagnostics = {page = "https://raw.githubusercontent.com/numpde/nmr-provider-tools/13546d6b8a9aebccde4607fb6bfc09de562bf564/simple/nmr-diagnostics.html"}
 torch = "https://download.pytorch.org/whl/cu130"
