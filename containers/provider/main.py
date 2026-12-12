@@ -113,6 +113,7 @@ async def serve(*, config: pathlib.Path, check_config: bool = False) -> None:
                         input_pre_start_delay_seconds,
                         interpreter_settings,
                     ),
+                    maximum_terminal_bytes=admission.maximum_terminal_bytes,
                 ),
             ),
             host_failure_policy=HostFailurePolicy.STOP,
