@@ -27,7 +27,7 @@ image_select_deployment
 operation_call 'select model images' 30 stdio python3 -B -m make.deployment images \
     "$run/inputs/rendered.json" "$run/inputs/model-images.argv" --role worker --role manual
 mapfile -d '' -t images < "$run/inputs/model-images.argv"
-deployment_images "$run/inputs/model-images.jsonl" "${images[@]}"
+deployment_images "$run/inputs/image-facts.json" "${images[@]}"
 operation_call 'project Chef model phases' 30 stdio python3 -B -m make.deployment \
     model-probes "$run/inputs/rendered.json" "$run" "$image_profile"
 mapfile -d '' -t checkpoint_volumes < "$run/inputs/cold.volumes"

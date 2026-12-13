@@ -75,15 +75,11 @@ def model_result(operation_run: Path) -> None:
     )
 
 
-def provider_probe(rendered_path, references_path, image_facts_path, prefix):
+def provider_probe(rendered_path, image_facts_path, prefix):
     """Select current provider image and command; SDK owns grant translation."""
     rendered = json.loads(Path(rendered_path).read_text())
 
-    observed_images = observed_service_images(
-        rendered,
-        references_path=Path(references_path),
-        image_facts_path=Path(image_facts_path)
-    )
+    observed_images = observed_service_images(rendered, ('provider',), image_facts_path=Path(image_facts_path))
 
     service = rendered['services']['provider']
     command = service['command']
@@ -111,8 +107,8 @@ def model_probes(*, rendered_path: Path, operation_run: Path, image_profile: str
 
     observed_images = observed_service_images(
         rendered,
-        references_path=captured_inputs / 'model-images.argv',
-        image_facts_path=captured_inputs / 'model-images.jsonl',
+        ('manual', 'worker'),
+        image_facts_path=captured_inputs / 'image-facts.json',
     )
 
     worker_image = observed_images['worker']
@@ -208,20 +204,24 @@ def manual_probe(*, rendered_path: Path, operation_run: Path) -> None:
     worker_service = rendered['services']['worker']
     manual_mounts = [mount for mount in manual_service.get('volumes', []) if mount['type'] == 'bind']
     worker_mounts = [mount for mount in worker_service.get('volumes', []) if mount.get('read_only')]
-    worker_image = read_record(operation_run / 'inputs/worker-image.json')
-    provider_image = read_record(operation_run / 'inputs/manual-image.json')
+
+    images = observed_service_images(
+        rendered,
+        ('manual', 'worker'),
+        image_facts_path=operation_run / 'inputs/image-facts.json',
+    )
 
     service_probe(
         rendered,
         'worker',
-        worker_image,
+        images['worker'],
         operation_run / 'inputs/runner',
         None,
         worker_mounts,
         include_devices=True,
     )
 
-    service_probe(rendered, 'manual', provider_image, operation_run / 'inputs/manual', None, manual_mounts)
+    service_probe(rendered, 'manual', images['manual'], operation_run / 'inputs/manual', None, manual_mounts)
 
 
 def main():
@@ -243,7 +243,6 @@ def main():
     probe = commands.add_parser('config-probe')
 
     probe.add_argument('rendered', type=Path)
-    probe.add_argument('references', type=Path)
     probe.add_argument('image_facts', type=Path)
     probe.add_argument('prefix', type=Path)
     model = commands.add_parser('model-probes')
@@ -278,7 +277,7 @@ def main():
     elif args.action == 'images':
         write_argv(args.output, selected_images(json.loads(args.rendered.read_text()), args.role))
     else:
-        provider_probe(args.rendered, args.references, args.image_facts, args.prefix)
+        provider_probe(args.rendered, args.image_facts, args.prefix)
 
 
 if __name__ == '__main__':

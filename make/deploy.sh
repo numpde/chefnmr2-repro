@@ -22,9 +22,9 @@ deployment_admit() {
     # then the exact current provider config before generic inventory/stop.
     deployment_plan python3 -B -m make.deployment images "$rendered" "$run/inputs/images.argv"
     mapfile -d '' -t images < "$run/inputs/images.argv"
-    deployment_images "$run/inputs/images.jsonl" "${images[@]}"
+    deployment_images "$run/inputs/image-facts.json" "${images[@]}"
     deployment_plan python3 -B -m make.deployment config-probe \
-        "$rendered" "$run/inputs/images.argv" "$run/inputs/images.jsonl" "$run/inputs/config"
+        "$rendered" "$run/inputs/image-facts.json" "$run/inputs/config"
     deployment_probe config
 }
 

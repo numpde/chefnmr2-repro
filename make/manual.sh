@@ -9,6 +9,8 @@ endpoint=$1 deployment=$2
 bundle=${HUB_RELEASE_ROOT:?Run through make}
 export NMR_SELECTED_DOCKER_ENDPOINT=$endpoint
 source "$bundle/tools/container_operation.sh"
+source "$bundle/tools/deployment.sh"
+source "$bundle/tools/image_build.sh"
 operation_begin "$root" test manual manual.json
 run=$operation_record_run
 operation_call --controller 'capture manual client source' untimed stdio \
@@ -21,16 +23,14 @@ operation_call 'select manual topology' 30 stdio python3 -B -m make.deployment \
     compose-argv "$source_root" "$deployment" "$run/inputs/compose.argv"
 mapfile -d '' -t composition < "$run/inputs/compose.argv"
 operation_call 'render manual topology' 30 stdio "${engine[@]}" "${composition[@]}" config --format json \
-    > "$run/inputs/compose.json" 2> "$run/logs/compose.log"
+    > "$run/inputs/rendered.json" 2> "$run/logs/compose.log"
+image_select_deployment
 operation_call 'select manual client image' 30 stdio python3 -B -m make.deployment images \
-    "$run/inputs/compose.json" "$run/inputs/manual-images.argv" --role manual --role worker
+    "$run/inputs/rendered.json" "$run/inputs/manual-images.argv" --role manual --role worker
 mapfile -d '' -t manual_references < "$run/inputs/manual-images.argv"
-operation_metadata "$run/inputs/manual-image.json" image inspect --format \
-    '{"id":{{json .Id}},"user":{{json (index .Config "User")}}}' "${manual_references[0]}"
-operation_metadata "$run/inputs/worker-image.json" image inspect --format \
-    '{"id":{{json .Id}},"user":{{json (index .Config "User")}}}' "${manual_references[1]}"
+deployment_images "$run/inputs/image-facts.json" "${manual_references[@]}"
 operation_call 'project Chef manual grants' 30 stdio python3 -B -m make.deployment \
-    manual-probe "$run/inputs/compose.json" "$run"
+    manual-probe "$run/inputs/rendered.json" "$run"
 mapfile -d '' -t borrowed_volumes < "$run/inputs/runner.volumes"
 for borrowed_volume in "${borrowed_volumes[@]}"; do
     operation_metadata "$run/inputs/runner-volume.json" volume inspect --format '{{json .Name}}' "$borrowed_volume"

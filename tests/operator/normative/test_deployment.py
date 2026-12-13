@@ -12,6 +12,46 @@ from make import deployment
 
 
 class ConfigurationAdmissionTests(TestCase):
+    def test_manual_and_model_plans_use_the_selected_role_facts(self):
+        with TemporaryDirectory() as temporary:
+            operation_run = Path(temporary)
+            inputs = operation_run / 'inputs'
+
+            (inputs / 'image-selection').mkdir(parents=True)
+            rendered_path = inputs / 'rendered.json'
+
+            services = {
+                'manual': {'image': 'manual:local', 'command': ['--config', '/config/provider.toml']},
+                'worker': {'image': 'worker:local'},
+            }
+
+            images = {
+                'worker:local': {'id': 'sha256:' + 'b' * 64, 'user': '65532:65532'},
+                'manual:local': {'id': 'sha256:' + 'a' * 64, 'user': '65532:65532'},
+            }
+
+            rendered_path.write_text(json.dumps({'services': services}))
+            (inputs / 'image-facts.json').write_text(json.dumps(images))
+            (inputs / 'image-selection/services.json').write_text(json.dumps({'worker': 'worker-cpu'}))
+
+            for phase in ('manual', 'model'):
+                with self.subTest(phase=phase), patch.object(deployment, 'service_probe', autospec=True) as probe:
+                    if phase == 'manual':
+                        deployment.manual_probe(rendered_path=rendered_path, operation_run=operation_run)
+                    else:
+                        deployment.model_probes(
+                            rendered_path=rendered_path,
+                            operation_run=operation_run,
+                            image_profile='worker-cpu'
+                        )
+
+                    for call in probe.call_args_list:
+                        role = call.args[1]
+
+                        self.assertEqual(images[services[role]['image']], call.args[2])
+
+                    self.assertEqual({'manual', 'worker'}, {call.args[1] for call in probe.call_args_list})
+
     def test_image_selection_retains_explicit_role_order_and_default_membership(self):
         rendered = {
             'services': {
@@ -100,16 +140,13 @@ class ConfigurationAdmissionTests(TestCase):
             rendered_path = directory / 'rendered.json'
 
             rendered_path.write_text(json.dumps(rendered))
-            references_path = directory / 'references.argv'
-
-            references_path.write_bytes(b'provider:local\0')
-            image_facts_path = directory / 'images.jsonl'
+            image_facts_path = directory / 'image-facts.json'
             image = {'id': 'sha256:' + 'a' * 64, 'user': '65532:65532'}
 
-            image_facts_path.write_text(json.dumps(image) + '\n')
+            image_facts_path.write_text(json.dumps({'provider:local': image}))
 
-            with patch.object(deployment, 'service_probe') as shared_projection:
-                deployment.provider_probe(rendered_path, references_path, image_facts_path, directory / 'config')
+            with patch.object(deployment, 'service_probe', autospec=True) as shared_projection:
+                deployment.provider_probe(rendered_path, image_facts_path, directory / 'config')
 
             arguments = shared_projection.call_args.args
 
