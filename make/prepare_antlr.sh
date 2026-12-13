@@ -15,12 +15,9 @@ run=$operation_record_run
 operation_call 'select ANTLR build interpreter' 30 stdio "${engine[@]}" compose \
     --project-directory "$root" --env-file /dev/null -f "$root/compose/images.yaml" config --format json \
     > "$run/inputs/images.json" 2> "$run/logs/images.log"
-operation_call 'read ANTLR interpreter identity' 30 stdio python3 -B -c '
-import json, sys
-from pathlib import Path
-print(json.loads(Path(sys.argv[1]).read_text())["services"]["python313"]["image"])
-' "$run/inputs/images.json" > "$run/inputs/antlr-base.txt"
-read -r antlr_base < "$run/inputs/antlr-base.txt"
+operation_call 'read ANTLR interpreter identity' 30 stdio python3 -B -m make.deployment images \
+    "$run/inputs/images.json" "$run/inputs/antlr-base.argv" --role python313
+IFS= read -r -d '' antlr_base < "$run/inputs/antlr-base.argv"
 package_capture check "$root" "$pool" --project builds/antlr/pyproject.toml --base "$antlr_base"
 export PYTHONPATH=$root:$run/inputs/hub
 package_route=$route

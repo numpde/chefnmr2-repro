@@ -24,13 +24,8 @@ mapfile -d '' -t composition < "$run/inputs/compose.argv"
 operation_call 'render model qualification' 30 stdio "${engine[@]}" "${composition[@]}" config --format json \
     > "$run/inputs/rendered.json" 2> "$run/logs/compose.log"
 image_select_deployment
-operation_call 'select model images' 30 stdio python3 -B -c '
-import json, sys
-from pathlib import Path
-from hub.deployment import write_argv
-composition = json.loads(Path(sys.argv[1]).read_text())
-write_argv(Path(sys.argv[2]), [composition["services"][role]["image"] for role in ("worker", "manual")])
-' "$run/inputs/rendered.json" "$run/inputs/model-images.argv"
+operation_call 'select model images' 30 stdio python3 -B -m make.deployment images \
+    "$run/inputs/rendered.json" "$run/inputs/model-images.argv" --role worker --role manual
 mapfile -d '' -t images < "$run/inputs/model-images.argv"
 deployment_images "$run/inputs/model-images.jsonl" "${images[@]}"
 operation_call 'project Chef model phases' 30 stdio python3 -B -m make.deployment \
@@ -72,14 +67,5 @@ mapfile -d '' -t verify_application < "$run/inputs/verify.application"
 operation_run --stdin "$manual_replies" untimed --pull never --network none --user "${verify_options[1]}" \
     "${verify_grants[@]}" "${cold_image[0]}" "${verify_application[@]}"
 exec {manual_replies}<&-
-operation_call 'record qualified Chef images' 30 stdio python3 -B -c '
-from pathlib import Path
-import sys
-from hub.work import read_record, write_record
-run = Path(sys.argv[1])
-services = read_record(run / "inputs/image-selection/deployment.json")["services"]
-write_record(run / "tests.json", {
-    "phases": ["cold-warm", "sdk-ordered-batches", "reply-validation"],
-    "images": [{"profile": services[role]["profile"], "id": services[role]["image"]} for role in ("manual", "worker")],
-})
-' "$run"
+operation_call 'record qualified Chef images' 30 stdio \
+    python3 -B -m make.deployment model-result "$run"

@@ -22,14 +22,9 @@ operation_call 'select manual topology' 30 stdio python3 -B -m make.deployment \
 mapfile -d '' -t composition < "$run/inputs/compose.argv"
 operation_call 'render manual topology' 30 stdio "${engine[@]}" "${composition[@]}" config --format json \
     > "$run/inputs/compose.json" 2> "$run/logs/compose.log"
-operation_call 'select manual client image' 30 stdio python3 -B -c '
-import json, sys
-from pathlib import Path
-composition = json.loads(Path(sys.argv[1]).read_text())
-for role in ("manual", "worker"):
-    print(composition["services"][role]["image"])
-' "$run/inputs/compose.json" > "$run/inputs/manual-image.txt"
-mapfile -t manual_references < "$run/inputs/manual-image.txt"
+operation_call 'select manual client image' 30 stdio python3 -B -m make.deployment images \
+    "$run/inputs/compose.json" "$run/inputs/manual-images.argv" --role manual --role worker
+mapfile -d '' -t manual_references < "$run/inputs/manual-images.argv"
 operation_metadata "$run/inputs/manual-image.json" image inspect --format \
     '{"id":{{json .Id}},"user":{{json (index .Config "User")}}}' "${manual_references[0]}"
 operation_metadata "$run/inputs/worker-image.json" image inspect --format \

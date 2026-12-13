@@ -1,11 +1,15 @@
-"""Pure Compose selection and provider admission for the shared deployment owner."""
+"""Describe Chef deployment and qualification inputs and results."""
 
 import argparse
+from collections.abc import Sequence
 import json
 from pathlib import Path
 import re
+import shlex
+from typing import Any
 
 from hub.deployment import observed_service_images, service_probe, write_argv
+from hub.work import read_record, write_record
 
 
 def compose_argv(root, deployment, *, api=False, project=None, extra_files=()):
@@ -46,8 +50,29 @@ def compose_argv(root, deployment, *, api=False, project=None, extra_files=()):
     return command
 
 
-def selected_images(rendered):
-    return [service['image'] for service in rendered['services'].values() if not service.get('profiles')]
+def selected_images(rendered: dict[str, Any], roles: Sequence[str] = ()) -> list[str]:
+    services = rendered['services']
+
+    if roles:
+        return [services[role]['image'] for role in roles]
+
+    return [service['image'] for service in services.values() if not service.get('profiles')]
+
+
+def model_result(operation_run: Path) -> None:
+    """Record Chef's qualified phases and their admitted image identities."""
+    services = read_record(operation_run / 'inputs/image-selection/deployment.json')['services']
+
+    write_record(
+        operation_run / 'tests.json',
+        {
+            'phases': ['cold-warm', 'sdk-ordered-batches', 'reply-validation'],
+            'images': [
+                {'profile': services[role]['profile'], 'id': services[role]['image']}
+                for role in ('manual', 'worker')
+            ],
+        },
+    )
 
 
 def provider_probe(rendered_path, references_path, image_facts_path, prefix):
@@ -81,9 +106,6 @@ def provider_probe(rendered_path, references_path, image_facts_path, prefix):
 
 def model_probes(*, rendered_path: Path, operation_run: Path, image_profile: str) -> None:
     """Describe cold/warm, SDK runner, ordered batches and result validation."""
-    import shlex
-    from hub.work import read_record
-
     rendered = read_record(rendered_path)
     captured_inputs = operation_run / 'inputs'
 
@@ -140,9 +162,9 @@ def model_probes(*, rendered_path: Path, operation_run: Path, image_profile: str
         include_devices=True,
     )
 
-    batch_input = "import json; from pathlib import Path; [print(json.dumps(batch)) for batch in json.loads(Path('/tests/model/cases/batch.json').read_text())['batches']]"
+    batch_input = ['python', '-B', '/tests/model/batches.py', 'emit', '/tests/model/cases/batch.json']
     manual_command = shlex.join(['python', '-B', 'manual.py', *manual_service['command']])
-    batch_command = shlex.join(['python', '-B', '-c', batch_input]) + ' | ' + manual_command
+    batch_command = shlex.join(batch_input) + ' | ' + manual_command
 
     # Manual is an actual Chef scientific client; it borrows only the isolated
     # test runner's anonymous socket volume, added by the shell recipe.
@@ -158,10 +180,10 @@ def model_probes(*, rendered_path: Path, operation_run: Path, image_profile: str
         entrypoint='bash',
     )
 
-    batch_replies = "import json, sys; print(json.dumps([json.loads(line) for line in sys.stdin]))"
+    batch_replies = ['python', '-B', '/tests/model/batches.py', 'collect']
 
     validation_command = (
-        shlex.join(['python', '-B', '-c', batch_replies])
+        shlex.join(batch_replies)
         + ' | '
         + shlex.join(['python', *checker, '--case', '/tests/model/cases/batch.json', '--batch-results'])
     )
@@ -180,7 +202,6 @@ def model_probes(*, rendered_path: Path, operation_run: Path, image_profile: str
 
 def manual_probe(*, rendered_path: Path, operation_run: Path) -> None:
     """Describe the real manual client and its isolated scientific runner."""
-    from hub.work import read_record
 
     rendered = read_record(rendered_path)
     manual_service = rendered['services']['manual']
@@ -218,6 +239,7 @@ def main():
 
     images.add_argument('rendered', type=Path)
     images.add_argument('output', type=Path)
+    images.add_argument('--role', action='append', default=[])
     probe = commands.add_parser('config-probe')
 
     probe.add_argument('rendered', type=Path)
@@ -229,13 +251,18 @@ def main():
     model.add_argument('rendered', type=Path)
     model.add_argument('operation_run', type=Path)
     model.add_argument('image_profile')
+    result = commands.add_parser('model-result')
+
+    result.add_argument('operation_run', type=Path)
     manual = commands.add_parser('manual-probe')
 
     manual.add_argument('rendered', type=Path)
     manual.add_argument('operation_run', type=Path)
     args = parser.parse_args()
 
-    if args.action == 'manual-probe':
+    if args.action == 'model-result':
+        model_result(args.operation_run)
+    elif args.action == 'manual-probe':
         manual_probe(rendered_path=args.rendered, operation_run=args.operation_run)
     elif args.action == 'model-probes':
         model_probes(
@@ -249,7 +276,7 @@ def main():
             compose_argv(args.root, args.deployment, api=args.api, project=args.project, extra_files=args.extra_file),
         )
     elif args.action == 'images':
-        write_argv(args.output, selected_images(json.loads(args.rendered.read_text())))
+        write_argv(args.output, selected_images(json.loads(args.rendered.read_text()), args.role))
     else:
         provider_probe(args.rendered, args.references, args.image_facts, args.prefix)
 
