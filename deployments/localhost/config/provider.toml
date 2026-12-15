@@ -9,8 +9,8 @@ binding = "INFO"
 chefnmr2 = "INFO"
 provider_core = "INFO"
 
-# Use the SDK's destination-category defaults for newly captured operations.
 [diagnostics]
+job = ["public", "input", "external"]
 
 [offering]
 analysis_kind = "mol_from_1h_13c_formula"
