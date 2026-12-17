@@ -5,6 +5,7 @@ import gc
 from copy import deepcopy
 from contextlib import asynccontextmanager, nullcontext
 from dataclasses import asdict
+from datetime import UTC, datetime
 import json
 from pathlib import Path
 import sys
@@ -24,7 +25,7 @@ from provider_core.process_call import ProcessCall
 from provider_core.scientific import HostedContribution
 from provider_core.scientific_call import ErrorPolicy
 from provider_core.transport import HttpResponse
-from provider_core.validation.upstream.nmr.v1.hello import AnalysisOffering
+from provider_core.validation.upstream.nmr.v1.hello import AnalysisOffering, HelloAccepted
 import application as application_module
 import provider as provider_module
 from application import Session, ElucidationReport, FailureCode
@@ -67,6 +68,7 @@ class ProviderLifetimeTests(unittest.IsolatedAsyncioTestCase):
         failure = ApiFailure("hello", "fixture transient timeout")
         first = AnalysisOffering("first", "First offering")
         replacement = AnalysisOffering("replacement", "Current offering")
+        receipt = HelloAccepted("provider:fixture", datetime(2026, 1, 1, tzinfo=UTC))
         snapshots = [(first,)]
         sent = []
         retired = False
@@ -78,7 +80,7 @@ class ProviderLifetimeTests(unittest.IsolatedAsyncioTestCase):
             if len(sent) == 1:
                 raise failure
 
-            return "accepted replacement"
+            return receipt
 
         async def retire(*, owner):
             nonlocal retired
@@ -114,7 +116,7 @@ class ProviderLifetimeTests(unittest.IsolatedAsyncioTestCase):
 
             return False
 
-        self.assertEqual(await publisher.refresh(retry_wait=retry_wait), "accepted replacement")
+        self.assertIs(await publisher.refresh(retry_wait=retry_wait), receipt)
         self.assertEqual(sent, [(first,), (replacement,)])
         api.can_refresh_hello.assert_called_once_with(failure)
         self.assertTrue(retired)
