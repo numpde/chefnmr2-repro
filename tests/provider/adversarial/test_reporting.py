@@ -382,6 +382,7 @@ class SessionReportingTests(ProviderCase):
         from provider_core.validation.upstream.nmr.v1.hello import AnalysisOffering
 
         explanation = "The source does not state a carbon count."
+        final_explanation = "The source still omits the carbon count."
         inputs = {"job:refusal": b"Explain this proton spectrum."}
         acknowledgements = []
         failures = []
@@ -441,7 +442,7 @@ class SessionReportingTests(ProviderCase):
         successor_endpoint = ScriptedEndpoint(
             [
                 ("read_interpretation_records", {"records": [{"ref": "record-1"}]}),
-                ("report_interpretation_problem", {"explanation": "The source still omits the carbon count."}),
+                ("report_interpretation_problem", {"explanation": final_explanation}),
             ]
         )
 
@@ -605,13 +606,15 @@ class SessionReportingTests(ProviderCase):
                 )
 
                 self.assertEqual(FailureCode.INTERPRETATION_FAILED.value, failure_code)
-                self.assertIn(explanation, failure_message)
+                self.assertIn(final_explanation, failure_message)
+                self.assertNotIn(explanation, failure_message)
                 self.assertIsNotNone(failure_diagnostic)
                 error_types = {node["error_type"] for node in failure_diagnostic["nodes"]}
 
                 self.assertIn("ModelReportedInterpretationProblem", error_types)
                 self.assertIn("DiagnosticError", error_types)
                 self.assertNotIn(explanation, json.dumps(failure_diagnostic))
+                self.assertNotIn(final_explanation, json.dumps(failure_diagnostic))
                 persisted_failure_text = json.dumps(json.loads(refusal_outcome.body))
                 private_key_text = json.loads(credential)["private_key_pkcs8_pem"]
 
