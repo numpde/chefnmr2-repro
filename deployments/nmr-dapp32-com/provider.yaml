@@ -1,4 +1,6 @@
 services:
+  worker:
+    restart: "on-failure:3"
   provider:
     restart: "on-failure:3"
     # Install runtime-owned files once on the selected Docker host.
