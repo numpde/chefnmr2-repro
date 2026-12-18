@@ -78,8 +78,8 @@ def provider_probe(rendered_path, image_facts_path, prefix):
     service_probe(rendered, 'provider', observed_images['provider'], prefix, [*command, '--check-config'], mounts)
 
 
-def model_probes(*, rendered_path: Path, operation_run: Path, image_profile: str) -> None:
-    """Describe cold/warm, SDK runner, ordered batches and result validation."""
+def model_probes(*, rendered_path: Path, operation_run: Path, image_profile: str | None) -> None:
+    """Project one runner and client, with extra scientific checks for test/model."""
     rendered = read_record(rendered_path)
     captured_inputs = operation_run / 'inputs'
 
@@ -91,20 +91,34 @@ def model_probes(*, rendered_path: Path, operation_run: Path, image_profile: str
 
     worker_image = observed_images['worker']
     provider_image = observed_images['manual']
-    service_profiles = read_record(captured_inputs / 'image-selection/services.json')
-
-    if image_profile != service_profiles['worker']:
-        raise ValueError(f'Cannot qualify Chef model: selected {image_profile=} differs from deployment worker profile {service_profiles["worker"]!r}')
-
     worker_service = rendered['services']['worker']
     manual_service = rendered['services']['manual']
     scientific_mounts = [mount for mount in worker_service.get('volumes', []) if mount.get('read_only')]
 
-    readonly_manual_mounts = [
+    manual_mounts = [
         mount
         for mount in manual_service.get('volumes', [])
-        if mount.get('read_only') and (mount['type'] == 'bind')
+        if mount['type'] == 'bind'
     ]
+
+    service_probe(
+        rendered,
+        'worker',
+        worker_image,
+        captured_inputs / 'runner',
+        None,
+        scientific_mounts,
+        include_devices=True,
+    )
+
+    if image_profile is None:
+        service_probe(rendered, 'manual', provider_image, captured_inputs / 'manual', None, manual_mounts)
+        return
+
+    service_profiles = read_record(captured_inputs / 'image-selection/services.json')
+
+    if image_profile != service_profiles['worker']:
+        raise ValueError(f'Cannot qualify Chef model: selected {image_profile=} differs from deployment worker profile {service_profiles["worker"]!r}')
 
     checker = [
         '-B',
@@ -126,24 +140,12 @@ def model_probes(*, rendered_path: Path, operation_run: Path, image_profile: str
         include_devices=True,
     )
 
-    service_probe(
-        rendered,
-        'worker',
-        worker_image,
-        captured_inputs / 'runner',
-        None,
-        scientific_mounts,
-        include_devices=True,
-    )
-
     batch_input = ['python', '-B', '/tests/model/batches.py', 'emit', '/tests/model/cases/batch.json']
     manual_command = shlex.join(['python', '-B', 'manual.py', *manual_service['command']])
     batch_command = shlex.join(batch_input) + ' | ' + manual_command
 
     # Manual is an actual Chef scientific client; it borrows only the isolated
     # test runner's anonymous socket volume, added by the shell recipe.
-    manual_mounts = readonly_manual_mounts
-
     service_probe(
         rendered,
         'manual',
@@ -174,34 +176,6 @@ def model_probes(*, rendered_path: Path, operation_run: Path, image_profile: str
     )
 
 
-def manual_probe(*, rendered_path: Path, operation_run: Path) -> None:
-    """Describe the real manual client and its isolated scientific runner."""
-
-    rendered = read_record(rendered_path)
-    manual_service = rendered['services']['manual']
-    worker_service = rendered['services']['worker']
-    manual_mounts = [mount for mount in manual_service.get('volumes', []) if mount['type'] == 'bind']
-    worker_mounts = [mount for mount in worker_service.get('volumes', []) if mount.get('read_only')]
-
-    images = observed_service_images(
-        rendered,
-        ('manual', 'worker'),
-        image_facts_path=operation_run / 'inputs/image-facts.json',
-    )
-
-    service_probe(
-        rendered,
-        'worker',
-        images['worker'],
-        operation_run / 'inputs/runner',
-        None,
-        worker_mounts,
-        include_devices=True,
-    )
-
-    service_probe(rendered, 'manual', images['manual'], operation_run / 'inputs/manual', None, manual_mounts)
-
-
 def main():
     parser = argparse.ArgumentParser()
     commands = parser.add_subparsers(dest='action', required=True)
@@ -227,20 +201,14 @@ def main():
 
     model.add_argument('rendered', type=Path)
     model.add_argument('operation_run', type=Path)
-    model.add_argument('image_profile')
+    model.add_argument('image_profile', nargs='?')
     result = commands.add_parser('model-result')
 
     result.add_argument('operation_run', type=Path)
-    manual = commands.add_parser('manual-probe')
-
-    manual.add_argument('rendered', type=Path)
-    manual.add_argument('operation_run', type=Path)
     args = parser.parse_args()
 
     if args.action == 'model-result':
         model_result(args.operation_run)
-    elif args.action == 'manual-probe':
-        manual_probe(rendered_path=args.rendered, operation_run=args.operation_run)
     elif args.action == 'model-probes':
         model_probes(
             rendered_path=args.rendered,

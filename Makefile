@@ -37,7 +37,7 @@ weights/watch: ## Watch checkpoint file sizes continuously; Ctrl+C retires the s
 .PHONY: manual manual/config
 manual: ## Stream JSON batches through the real manual client and selected isolated runner.
 	@$(provider_inputs); deployment=$$(choose DEPLOYMENT); \
-	exec bash "$(REPOSITORY_ROOT)/make/manual.sh" "$$NMR_SELECTED_DOCKER_ENDPOINT" "$$deployment"
+	exec bash "$(REPOSITORY_ROOT)/make/model.sh" "$$NMR_SELECTED_DOCKER_ENDPOINT" "$$deployment"
 manual/config: ## Render the selected manual topology through the shared read-only deployment owner.
 	@$(provider_inputs); deployment=$$(choose DEPLOYMENT); \
 	exec bash "$(REPOSITORY_ROOT)/make/deploy.sh" manual/config "$$NMR_SELECTED_DOCKER_ENDPOINT" "$$deployment"

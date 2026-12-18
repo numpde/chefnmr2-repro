@@ -20,8 +20,13 @@ class ConfigurationAdmissionTests(TestCase):
             (inputs / 'image-selection').mkdir(parents=True)
             rendered_path = inputs / 'rendered.json'
 
+            config = {'type': 'bind', 'target': '/config', 'read_only': True}
             services = {
-                'manual': {'image': 'manual:local', 'command': ['--config', '/config/provider.toml']},
+                'manual': {
+                    'image': 'manual:local',
+                    'command': ['--config', '/config/provider.toml'],
+                    'volumes': [config, {'type': 'volume', 'target': '/run/runner'}],
+                },
                 'worker': {'image': 'worker:local'},
             }
 
@@ -34,21 +39,17 @@ class ConfigurationAdmissionTests(TestCase):
             (inputs / 'image-facts.json').write_text(json.dumps(images))
             (inputs / 'image-selection/services.json').write_text(json.dumps({'worker': 'worker-cpu'}))
 
-            for phase in ('manual', 'model'):
-                with self.subTest(phase=phase), patch.object(deployment, 'service_probe', autospec=True) as probe:
-                    if phase == 'manual':
-                        deployment.manual_probe(rendered_path=rendered_path, operation_run=operation_run)
-                    else:
-                        deployment.model_probes(
-                            rendered_path=rendered_path,
-                            operation_run=operation_run,
-                            image_profile='worker-cpu'
-                        )
+            for profile in (None, 'worker-cpu'):
+                with self.subTest(profile=profile), patch.object(deployment, 'service_probe', autospec=True) as probe:
+                    deployment.model_probes(rendered_path=rendered_path, operation_run=operation_run, image_profile=profile)
 
                     for call in probe.call_args_list:
                         role = call.args[1]
 
                         self.assertEqual(images[services[role]['image']], call.args[2])
+
+                        if role == 'manual':
+                            self.assertEqual([config], call.args[5])
 
                     self.assertEqual({'manual', 'worker'}, {call.args[1] for call in probe.call_args_list})
 
