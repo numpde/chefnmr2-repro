@@ -248,7 +248,7 @@ backoff_max_seconds = 2
                         patch("provider_core.job_service.termination_signals", return_value=nullcontext()),
                         patch.object(provider_main, "ProviderLifetime", return_value=lifetime),
                         patch.object(application_module, "open_provider", open_provider),
-                        patch.object(provider_main, "JobService", return_value=service) as job_service,
+                        patch("provider_core.job_service.JobService", return_value=service) as job_service,
                     ):
                         if failing_phase in ("policy", "execution"):
                             with self.assertRaises(ValueError):
