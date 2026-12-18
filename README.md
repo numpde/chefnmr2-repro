@@ -15,19 +15,21 @@ proxy, and prose interpretation uses a separate proxy restricted to
 Use a Linux host with Git, GNU Make, Bash, Python 3.11+, and Docker with Compose
 and Buildx. Run as the non-root checkout owner and select a rootless Docker
 context with a local Unix socket. Images target `linux/amd64`. The pinned
-submodule requires GitHub SSH access. No SDK checkout or host SDK installation is needed.
+submodule requires GitHub SSH access. Make installs the pinned host tools
+without a separate SDK checkout.
 
-Run the following blocks in the same Bash session. Replace `local` with your
-Docker context; reuse an existing wheelhouse outside the checkout if available.
+Run the blocks in the same Bash session. Replace `local` and `wlp10s0` with
+your Docker context and interface. Reuse a wheelhouse outside the checkout.
 
 ```bash
 git clone git@github.com:numpde/chefnmr2-repro.git
 cd chefnmr2-repro
-make upstream/init
 
 CONTEXT=local
 WHEELHOUSE="$HOME/.cache/chefnmr2/wheelhouse"
 NETWORK_INTERFACE=wlp10s0
+make hub/setup NETWORK_INTERFACE="$NETWORK_INTERFACE"
+make upstream/init
 mkdir -p "$WHEELHOUSE"
 ```
 
@@ -297,11 +299,10 @@ dependency acquisition call those released helpers directly. The local copies
 are removed. Host-source updates and runtime SDK wheel upgrades use separate
 release pins; changing the host pin does not update running providers.
 
-For dependency changes, edit `builds/<profile>/pyproject.toml`, then run
-`make packages/lock` with explicit `PROFILE`, `WHEELHOUSE`, `DOCKER_CONTEXT` and `NETWORK_INTERFACE`.
-`make packages/prepare` with the same inputs acquires exact declared SDK, Torch and
-prepared dependency wheels before locking when their bytes are missing locally.
-Preparation verifies real wheel metadata without resolving dependencies.
+For dependency changes, edit `builds/<profile>/pyproject.toml`. Use
+`make packages/prepare` for missing declared wheels, then `make packages/lock`
+with the same selections as acquisition. To review the lock first, use
+`make packages/stage` and `make packages/apply STAGE=...` instead of `make packages/lock`.
 Wheelhouse resolves one complete wheel-only lock under the role's pinned Python
 interpreter. The SDK wheel is pinned independently in each SDK role; its release
 installation locks do not constrain consumer resolution. Acquisition and builds
@@ -343,14 +344,3 @@ Prompts and offering text live in `containers/provider/prompts/` and
 The operator, unit and provider targets accept `/normative` or `/adversarial`
 for one category. `tests/model/` supplies the scientific cases and checker used
 by `make test/model`.
-
-
-The authored infrastructure cutover is source-only until the candidate shared
-bootstrap distribution and complete environment locks are qualified. Ordinary
-resolution must issue the new locks; no generated resolution was hand-written.
-Use `make packages/tool`, `make packages/prepare`, `make packages/lock`,
-`make packages/acquire`, `make packages/check` and `make build` with literal
-`PROFILE`, `WHEELHOUSE`, `DOCKER_CONTEXT` and (for online actions)
-`NETWORK_INTERFACE` selections. `packages/stage` and `packages/apply STAGE=...`
-provide review of one exact retained selection. Runtime and numerical acceptance
-remain separate from authored-source completion.
