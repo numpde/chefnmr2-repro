@@ -4,50 +4,28 @@ import argparse
 from collections.abc import Sequence
 import json
 from pathlib import Path
-import re
 import shlex
 from typing import Any
 
+from hub.deployment import compose_argv as deployment_argv
 from hub.deployment import observed_service_images, service_probe, write_argv
 from hub.work import read_record, write_record
 
 
 def compose_argv(root, deployment, *, api=False, project=None, extra_files=()):
-    """Select the actual Chef deployment and scientific qualification overlays."""
     root = Path(root).resolve(strict=True)
-    directory = root / 'deployments' / deployment
-
-    if not deployment:
-        raise ValueError('Select DEPLOYMENT explicitly for Compose operations')
-
-    if (re.fullmatch(r'[a-z0-9][a-z0-9_-]*', deployment) is None) or not directory.is_dir():
-        raise ValueError(f'Cannot select DEPLOYMENT={deployment!r}: choose an existing deployments directory')
-
-    command = [
-        'compose',
-        '--project-directory',
-        str(root),
-        '--env-file',
-        '/dev/null',
-        '-f',
-        str(root / 'compose/inference.yaml'),
-        '-f',
-        str(directory / 'compose.yaml'),
-    ]
+    arguments = deployment_argv(root, deployment, inference=True, provider=api)
 
     if not api:
-        command += ['--profile', 'manual']
-
-    if api:
-        command += ['-f', str(root / 'compose/provider.yaml'), '-f', str(directory / 'provider.yaml')]
+        arguments.extend(("--profile", "manual"))
 
     for path in extra_files:
-        command += ['-f', str(root / path)]
+        arguments.extend(("-f", str(root / path)))
 
     if project:
-        command += ['--project-name', project]
+        arguments.extend(("--project-name", project))
 
-    return command
+    return arguments
 
 
 def selected_images(rendered: dict[str, Any], roles: Sequence[str] = ()) -> list[str]:
