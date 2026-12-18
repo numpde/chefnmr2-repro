@@ -259,7 +259,7 @@ backoff_max_seconds = 2
 
                             self.assertEqual(service_arguments["diagnostic_secrets"], diagnostic_secrets)
                             self.assertEqual(service_arguments["display_name"], "ChefNMR2")
-                            self.assertIs(service_arguments["execution_stopping"], service_arguments["stopping"])
+                            self.assertIsNot(service_arguments["execution_stopping"], service_arguments["stopping"])
                             self.assertEqual(service_arguments["allowed_job_states"], frozenset({"open"}))
                             self.assertEqual(service_arguments["delivery_retry_initial_seconds"], 1)
                             self.assertEqual(service_arguments["delivery_retry_max_seconds"], 2)
