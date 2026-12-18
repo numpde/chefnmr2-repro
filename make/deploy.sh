@@ -1,18 +1,14 @@
 #!/usr/bin/env bash
 set -euo pipefail
 root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
-manual_configuration=false
+compose_mode=provider
 if [[ ${1-} == manual/config ]]; then
-    manual_configuration=true
+    compose_mode=manual
     set -- config "${@:2}"
 fi
 source "${HUB_RELEASE_ROOT:?Run through make}/tools/deployment.sh"
 deployment_compose_argv() {
-    local root=$1 deployment=$2 output=$3
-    local -a configuration_flags=(--api)
-    if "$manual_configuration"; then configuration_flags=(); fi
-    deployment_plan python3 -B -m make.deployment compose-argv \
-        "$root" "$deployment" "$output" "${configuration_flags[@]}"
+    deployment_plan python3 -B -m make.deployment compose-argv "$1" "$2" "$3" "$compose_mode"
 }
 
 deployment_admit() {

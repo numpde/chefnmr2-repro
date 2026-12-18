@@ -140,12 +140,12 @@ The shared service owns destination admission, DNS and health checks. It require
 the shared delivery volumes below and its own
 installed files under `~/.local/share/nmr/credentials/nmr.dapp32.com/run/chefnmr2-pa-a/`.
 
-`deployments/localhost/config/provider.toml` selects the API endpoint and identity,
-model settings, batching and execution limits. Its public configuration directory
-is bound read-only at `/config`, separately from credentials. Atomic replacement
-of `provider.toml` reaches the next Session's reporting settings; an active Session
-keeps its captured settings. Startup clients, interpreter configuration and
-process logging thresholds require a controlled restart. Before deployment, provide:
+The provider mounts `deployments/<name>/config/` read-only at `/config`.
+Atomically replace `provider.toml` there to update reporting for new Sessions.
+Active Sessions keep their settings. Run `make up` for changes to startup
+clients, interpreter configuration or process logging thresholds.
+
+For localhost, provide the following resources.
 
 - An already-running local API and shared delivery service, with the external
   proxy/outbox volumes named in [provider.yaml](deployments/localhost/provider.yaml).

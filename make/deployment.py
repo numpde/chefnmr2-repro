@@ -12,18 +12,15 @@ from hub.deployment import observed_service_images, service_probe, write_argv
 from hub.work import read_record, write_record
 
 
-def compose_argv(root, deployment, *, api=False, project=None, extra_files=()):
-    root = Path(root).resolve(strict=True)
-    arguments = deployment_argv(root, deployment, inference=True, provider=api)
+def compose_argv(root: str | Path, deployment: str, mode: str) -> list[str]:
+    provider = mode == 'provider'
+    arguments = deployment_argv(root, deployment, inference=True, provider=provider)
 
-    if not api:
+    if not provider:
         arguments.extend(("--profile", "manual"))
 
-    for path in extra_files:
-        arguments.extend(("-f", str(root / path)))
-
-    if project:
-        arguments.extend(("--project-name", project))
+    if mode == 'model':
+        arguments.extend(("-f", str(Path(root).resolve(strict=True) / "compose/test-model.yaml")))
 
     return arguments
 
@@ -184,9 +181,7 @@ def main():
     compose.add_argument('root')
     compose.add_argument('deployment')
     compose.add_argument('output')
-    compose.add_argument('--api', action='store_true')
-    compose.add_argument('--project')
-    compose.add_argument('--extra-file', action='append', default=[])
+    compose.add_argument('mode', choices=('provider', 'manual', 'model'))
     images = commands.add_parser('images')
 
     images.add_argument('rendered', type=Path)
@@ -216,10 +211,7 @@ def main():
             image_profile=args.image_profile,
         )
     elif args.action == 'compose-argv':
-        write_argv(
-            args.output,
-            compose_argv(args.root, args.deployment, api=args.api, project=args.project, extra_files=args.extra_file),
-        )
+        write_argv(args.output, compose_argv(args.root, args.deployment, args.mode))
     elif args.action == 'images':
         write_argv(args.output, selected_images(json.loads(args.rendered.read_text()), args.role))
     else:

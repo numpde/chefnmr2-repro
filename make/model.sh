@@ -13,14 +13,14 @@ source "$bundle/tools/container_operation.sh"
 source "$bundle/tools/deployment.sh"
 source "$bundle/tools/image_build.sh"
 
-overlay=()
 stream=()
 if [[ -z $profile ]]; then
+    compose_mode=manual
     exec {manual_input}<&0
     stream=(--stdin "$manual_input")
     operation_begin "$root" test manual manual.json
 else
-    overlay=(--extra-file compose/test-model.yaml)
+    compose_mode=model
     operation_begin "$root" test "$profile/model" tests.json
 fi
 
@@ -31,7 +31,7 @@ operation_call --controller 'capture Chef model source' untimed stdio \
 source_root=$run/inputs/repository
 export PYTHONPATH=$source_root:$run/inputs/hub
 operation_call 'select model deployment' 30 stdio python3 -B -m make.deployment \
-    compose-argv "$source_root" "$deployment" "$run/inputs/compose.argv" "${overlay[@]}"
+    compose-argv "$source_root" "$deployment" "$run/inputs/compose.argv" "$compose_mode"
 mapfile -d '' -t composition < "$run/inputs/compose.argv"
 operation_call 'render model deployment' 30 stdio "${engine[@]}" "${composition[@]}" config --format json \
     > "$run/inputs/rendered.json" 2> "$run/logs/compose.log"

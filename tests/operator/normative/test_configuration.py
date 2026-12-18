@@ -14,6 +14,14 @@ from make.deployment import compose_argv
 class ConfigurationGrantTests(TestCase):
     """Check the real deployment graph through the installed offline parser."""
 
+    def test_only_model_tests_add_the_test_overlay_to_manual_inference(self) -> None:
+        root = Path(__file__).resolve().parents[3]
+        manual = compose_argv(root, 'localhost', 'manual')
+
+        self.assertEqual(['--profile', 'manual'], manual[-2:])
+        self.assertNotIn(str(root / 'compose/provider.yaml'), manual)
+        self.assertEqual([*manual, '-f', str(root / 'compose/test-model.yaml')], compose_argv(root, 'localhost', 'model'))
+
     def test_public_configuration_directory_is_the_read_only_refresh_boundary(self) -> None:
         """Atomic file replacement stays visible through the selected directory bind."""
         repository_root = Path(__file__).resolve().parents[3]
@@ -30,7 +38,7 @@ class ConfigurationGrantTests(TestCase):
                 if not environment_name.startswith(('DOCKER_', 'COMPOSE_', 'BUILDX_', 'BUILDKIT_'))
             }
 
-            for deployment_name in ('localhost',):
+            for deployment_name in ('localhost', 'nmr-dapp32-com'):
                 with self.subTest(deployment=deployment_name):
                     compose_process = subprocess.run(
                         [
@@ -39,7 +47,7 @@ class ConfigurationGrantTests(TestCase):
                             str(client_root),
                             '--host',
                             'unix://' + str(client_root / 'absent.sock'),
-                            *compose_argv(repository_root, deployment_name, api=True),
+                            *compose_argv(repository_root, deployment_name, 'provider'),
                             'config',
                             '--format',
                             'json',

@@ -20,7 +20,7 @@ services:
       read_only: true
       bind:
         create_host_path: false
-    configs: !override
+    configs:
     - source: localhost_api_ca
       target: /run/config/api-ca.pem
     cpus: 1

@@ -6,6 +6,11 @@ services:
     # Install runtime-owned files once on the selected Docker host.
     volumes:
     - type: bind
+      source: deployments/nmr-dapp32-com/config
+      target: /config
+      read_only: true
+      bind: {create_host_path: false}
+    - type: bind
       source: /home/ra/.local/share/nmr/credentials/nmr.dapp32.com/run/chefnmr2-pa-a/credential.json
       target: /run/credentials/credential.json
       read_only: true
