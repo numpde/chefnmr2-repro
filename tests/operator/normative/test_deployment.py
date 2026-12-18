@@ -53,7 +53,7 @@ class ConfigurationAdmissionTests(TestCase):
 
                     self.assertEqual({'manual', 'worker'}, {call.args[1] for call in probe.call_args_list})
 
-    def test_image_selection_retains_explicit_role_order_and_default_membership(self):
+    def test_model_image_selection_retains_explicit_role_order(self):
         rendered = {
             'services': {
                 'manual': {'image': 'manual:local', 'profiles': ['manual']},
@@ -69,12 +69,11 @@ class ConfigurationAdmissionTests(TestCase):
             source.write_text(json.dumps(rendered))
 
             for (roles, expected) in (
-                ([], ['worker:local']),
                 (['manual', 'worker'], ['manual:local', 'worker:local']),
                 (['worker', 'manual'], ['worker:local', 'manual:local']),
             ):
                 with self.subTest(roles=roles):
-                    output = directory / ('-'.join(roles or ['default']) + '.argv')
+                    output = directory / ('-'.join(roles) + '.argv')
                     options = [option for role in roles for option in ('--role', role)]
 
                     with patch.object(sys, 'argv', ['deployment', 'images', str(source), str(output), *options]):
@@ -146,12 +145,9 @@ class ConfigurationAdmissionTests(TestCase):
 
             image_facts_path.write_text(json.dumps({'provider:local': image}))
 
-            with patch.object(deployment, 'service_probe', autospec=True) as shared_projection:
-                deployment.provider_probe(rendered_path, image_facts_path, directory / 'config')
+            deployment.provider_probe(rendered_path, image_facts_path, directory / 'config')
 
-            arguments = shared_projection.call_args.args
-
-            self.assertEqual('provider', arguments[1])
-            self.assertEqual(image, arguments[2])
-            self.assertEqual(['--config', '/config/provider.toml', '--check-config'], arguments[4])
-            self.assertEqual([rendered['services']['provider']['volumes'][0]], arguments[5])
+            self.assertEqual([image['id'], ''], (directory / 'config.image').read_text().split('\0'))
+            self.assertEqual(b'--config\0/config/provider.toml\0--check-config\0', (directory / 'config.application').read_bytes())
+            self.assertIn(b'type=bind,src=/configuration,dst=/config,readonly\0', (directory / 'config.grants').read_bytes())
+            self.assertEqual(b'', (directory / 'config.volumes').read_bytes())

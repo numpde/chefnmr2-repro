@@ -1,14 +1,12 @@
 """Describe Chef deployment and qualification inputs and results."""
 
 import argparse
-from collections.abc import Sequence
 import json
 from pathlib import Path
 import shlex
-from typing import Any
 
 from hub.deployment import compose_argv as deployment_argv
-from hub.deployment import observed_service_images, service_probe, write_argv
+from hub.deployment import configuration_probe, observed_service_images, service_probe, write_argv
 from hub.work import read_record, write_record
 
 
@@ -23,15 +21,6 @@ def compose_argv(root: str | Path, deployment: str, mode: str) -> list[str]:
         arguments.extend(("-f", str(Path(root).resolve(strict=True) / "compose/test-model.yaml")))
 
     return arguments
-
-
-def selected_images(rendered: dict[str, Any], roles: Sequence[str] = ()) -> list[str]:
-    services = rendered['services']
-
-    if roles:
-        return [services[role]['image'] for role in roles]
-
-    return [service['image'] for service in services.values() if not service.get('profiles')]
 
 
 def model_result(operation_run: Path) -> None:
@@ -56,23 +45,7 @@ def provider_probe(rendered_path, image_facts_path, prefix):
 
     observed_images = observed_service_images(rendered, ('provider',), image_facts_path=Path(image_facts_path))
 
-    service = rendered['services']['provider']
-    command = service['command']
-
-    if not isinstance(command, list) or not all(isinstance(value, str) for value in command):
-        raise ValueError('Cannot prepare provider preflight: command must be a literal argument list')
-
-    # Runtime volumes are deliberately omitted. Pass every bind so the shared
-    # projector refuses writable binds instead of silently dropping them.
-    mounts = []
-
-    for volume in service.get('volumes', []):
-        if volume['type'] == 'bind':
-            mounts.append(volume)
-        elif volume['type'] != 'volume':
-            raise ValueError(f'Cannot prepare provider preflight: unsupported provider mount {volume["type"]!r}')
-
-    service_probe(rendered, 'provider', observed_images['provider'], prefix, [*command, '--check-config'], mounts)
+    configuration_probe(rendered, 'provider', observed_images['provider'], prefix)
 
 
 def model_probes(*, rendered_path: Path, operation_run: Path, image_profile: str | None) -> None:
@@ -186,7 +159,7 @@ def main():
 
     images.add_argument('rendered', type=Path)
     images.add_argument('output', type=Path)
-    images.add_argument('--role', action='append', default=[])
+    images.add_argument('--role', action='append', required=True)
     probe = commands.add_parser('config-probe')
 
     probe.add_argument('rendered', type=Path)
@@ -213,7 +186,9 @@ def main():
     elif args.action == 'compose-argv':
         write_argv(args.output, compose_argv(args.root, args.deployment, args.mode))
     elif args.action == 'images':
-        write_argv(args.output, selected_images(json.loads(args.rendered.read_text()), args.role))
+        services = json.loads(args.rendered.read_text())['services']
+
+        write_argv(args.output, [services[role]['image'] for role in args.role])
     else:
         provider_probe(args.rendered, args.image_facts, args.prefix)
 
