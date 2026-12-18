@@ -16,7 +16,6 @@ operation_call --controller 'capture model qualification source' untimed stdio \
     bash -c 'trap "" HUP INT TERM; umask 022; exec "$@"' bash \
     python3 -I -S -B "$bundle/hub/image_build.py" source "$root" "$run"
 source_root=$run/inputs/repository
-export HUB_RELEASE_ROOT=$run/inputs/hub
 export PYTHONPATH=$source_root:$run/inputs/hub
 operation_call 'select model deployment' 30 stdio python3 -B -m make.deployment \
     compose-argv "$source_root" "$deployment" "$run/inputs/compose.argv" --extra-file compose/test-model.yaml
