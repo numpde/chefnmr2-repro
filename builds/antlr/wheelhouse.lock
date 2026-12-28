@@ -1,7 +1,11 @@
 {
+  "inputs": {
+    "builds/antlr/pyproject.toml": "99d7ed9fec026df16f92574f50724eb5caccb668f3ca653f8adfa5ec13ea5331"
+  },
   "metadata": {
     "3e386e96793c8702ae83d17b853fb93d3e09ef82ec62722e61da5cd22376dcd8": "4444a6b549a8ebb02e1739f4375af7756c841f96f0c31077a183273c7462bd10"
   },
+  "requested-groups": [],
   "resolution": {
     "created-by": "uv",
     "lock-version": "1.0",

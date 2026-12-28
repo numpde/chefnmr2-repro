@@ -4,6 +4,7 @@ x-python314: &python314
   PYTHON_BASE: &python314-image docker.io/library/python:3.14.10-slim-bookworm@sha256:59f6892d5620527923071f2ae8c374f90a9208728b70ff6e72e80d75ae2dc8ff
 x-python312: &python312
   PYTHON_BASE: &python312-image docker.io/library/python:3.12.16-slim-bookworm@sha256:623674a14ef93d052bb9b0de4dbf5f28eb578a35263838941cc8aa43213c1487
+x-resolver: &resolver-image ghcr.io/astral-sh/uv@sha256:af22a52f5eafef3d78e551599d405c02df61919d18028f0cea8eda93bc9986d0
 x-build: &build
   platforms: [linux/amd64]
   network: none
@@ -13,8 +14,13 @@ x-build-targets: &build-targets
     image: *python314-image
   python312:
     image: *python312-image
-  python313:
-    image: docker.io/library/python:3.13.18-slim-bookworm@sha256:a5a7017efc5969e00ae2b91c8eb0631049a569652aa4ffc4501769049ae45c72
+  antlr:
+    image: &antlr-base docker.io/library/python:3.13.18-slim-bookworm@sha256:a5a7017efc5969e00ae2b91c8eb0631049a569652aa4ffc4501769049ae45c72
+    x-package:
+      project: ../builds/antlr/pyproject.toml
+      lock: ../builds/antlr/wheelhouse.lock
+      base: *antlr-base
+      resolver: *resolver-image
   checkpoint-download:
     image: docker.io/curlimages/curl:8.21.0@sha256:7c12af72ceb38b7432ab85e1a265cff6ae58e06f95539d539b654f2cfa64bb13
 
@@ -32,7 +38,7 @@ x-build-targets: &build-targets
       project: ../builds/provider/pyproject.toml
       lock: ../builds/provider/wheelhouse.lock
       base: *python314-image
-      resolver: ghcr.io/astral-sh/uv@sha256:af22a52f5eafef3d78e551599d405c02df61919d18028f0cea8eda93bc9986d0
+      resolver: *resolver-image
 
   worker-cpu:
     image: "chefnmr2/worker-cpu:local"
@@ -51,7 +57,7 @@ x-build-targets: &build-targets
       project: ../builds/worker-cpu/pyproject.toml
       lock: ../builds/worker-cpu/wheelhouse.lock
       base: *python314-image
-      resolver: ghcr.io/astral-sh/uv@sha256:af22a52f5eafef3d78e551599d405c02df61919d18028f0cea8eda93bc9986d0
+      resolver: *resolver-image
 
   worker-cuda:
     image: "chefnmr2/worker-cuda:local"
@@ -70,7 +76,7 @@ x-build-targets: &build-targets
       project: ../builds/worker-cuda/pyproject.toml
       lock: ../builds/worker-cuda/wheelhouse.lock
       base: *python314-image
-      resolver: ghcr.io/astral-sh/uv@sha256:af22a52f5eafef3d78e551599d405c02df61919d18028f0cea8eda93bc9986d0
+      resolver: *resolver-image
 
   weights-sanitize:
     image: "chefnmr2/weights-sanitizer:local"
@@ -86,7 +92,7 @@ x-build-targets: &build-targets
       project: ../builds/weights-sanitize/pyproject.toml
       lock: ../builds/weights-sanitize/wheelhouse.lock
       base: *python312-image
-      resolver: ghcr.io/astral-sh/uv@sha256:af22a52f5eafef3d78e551599d405c02df61919d18028f0cea8eda93bc9986d0
+      resolver: *resolver-image
 
 # Compose validates this same target map; the extension retains metadata in JSON.
 services: *build-targets

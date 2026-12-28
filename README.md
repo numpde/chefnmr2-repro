@@ -63,9 +63,6 @@ image and environment declaration; each `x-package` references the actual projec
 and complete `wheelhouse.lock`. Shared package/build owners derive the resolver,
 installation environment and source capture. Builds require no GPU hardware.
 
-The source-cutover branch carries renamed historical selections. Issue complete
-locks with the shared resolver before candidate build/qualification. A released
-qualified checkout then uses its issued locks without setup-time re-resolution.
 Acquisition verifies artifact hashes, and builds fail on missing inputs or stale
 locks. The shared acquisition bootstrap is included in the checkout.
 
@@ -318,8 +315,10 @@ mode enters batching inside the model lifetime, while the manual client invokes
 the operation directly. Successful outcomes retain one codec-produced payload;
 the result digest and delivery both use its exact encoded bytes.
 
-Chef owns the shared prepared ANTLR wheel. `make antlr/acquire` obtains the pinned
-source and complete locked backend; `make antlr/prepare` builds offline and
+Chef owns the shared prepared ANTLR wheel. Use `PROFILE=antlr` with the package
+commands above to review or update the build backend lock.
+`make antlr/acquire` obtains the pinned source and locked backend.
+`make antlr/prepare` builds offline and
 retains a private wheel, its extracted metadata and an input/output receipt under
 the dated `tmp/*_antlr-prepare/prepared/` output. Repeat preparation verifies the
 latest output before reuse and retains its dependency; interrupted preparation
